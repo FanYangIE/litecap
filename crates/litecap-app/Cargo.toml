@@ -1,0 +1,24 @@
+[package]
+name = "litecap-app"
+description = "LiteCap: one shortcut. Capture, mark up, copy, continue."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "litecap"
+path = "src/main.rs"
+
+[dependencies]
+litecap-core = { workspace = true }
+litecap-platform = { workspace = true }
+
+# Used only by examples/overlay_probe.rs, so the shipped binary links none
+# of this.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2 = "0.6.4"
+objc2-app-kit = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation = "0.3.2"

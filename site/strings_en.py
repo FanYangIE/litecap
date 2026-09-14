@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+"""The source text. Every other language is a translation of exactly this.
+
+Keys are grouped by where they appear. Nothing here may promise more than the
+software does: the privacy lines are lifted from README.md's Privacy section,
+and the unsigned notice exists because a download that trips Gatekeeper
+without warning costs more trust than the warning does.
+"""
+
+EN = {
+    "html_title": "LiteCap — screenshot tool for macOS and Windows",
+    "meta_desc": "A screenshot tool for the macOS menu bar and the Windows notification area. Written in Rust against native APIs. No Electron, no account, no uploads.",
+
+    "nav_features": "Features",
+    "nav_download": "Download",
+    "nav_privacy": "Privacy",
+
+    "hero_h1": "One shortcut. Capture, mark up, copy, continue.",
+    "hero_lede_1": "A screenshot tool that lives in the macOS menu bar and the Windows notification area, written in Rust against each platform’s native APIs.",
+    "hero_lede_2": "No Electron, no account, no uploads.",
+    "hero_dl": "Download",
+    "hero_dl_mac": "for macOS",
+    "hero_dl_win": "for Windows",
+    "hero_what": "What it does",
+    "hero_req": "macOS 13 or later (Intel and Apple silicon) · Windows 10/11 (x64) · free and open source",
+
+    "strip_drag": "drag a rectangle",
+    "strip_marks": "box it, arrow it, blur it, label it",
+    "strip_done": "it is on your clipboard",
+
+    "feat_h2": "What it does",
+    "feat_sub": "The screen freezes the moment you press the shortcut, so nothing moves while you frame the shot.",
+
+    "f1_h": "Mark it up",
+    "f1_p": "Rectangle, ellipse, arrow, pen, mosaic and text. Shapes stay editable after you draw them, with undo and redo throughout.",
+    "f10_h": "Pin it to the screen",
+    "f10_p": "Keep a capture floating on top while you work. Drag it anywhere, scroll to zoom, double-click to put it away.",
+    "f2_h": "Snap to a window",
+    "f2_p": "Hover any window and it is offered whole, cropped to its edges. One click takes it.",
+    "f3_h": "Pixel-exact edges",
+    "f3_p": "A magnifier follows the pointer, showing the exact pixel under the crosshair with its position and colour.",
+    "f4_h": "Send to a phone",
+    "f4_p": "Optional, and off until you turn it on. Scan the QR code and the screenshot opens on your phone over your own local network.",
+    "f5_h": "Blur out sensitive information",
+    "f5_p": "The mosaic brush pixelates whatever you paint over, in the saved image and not just on screen.",
+    "f6_h": "19 languages",
+    "f6_p": "The interface follows your system language, or you can pick one in settings.",
+    "f7_h": "Your own shortcut",
+    "f7_p": "Record any combination in settings. If another application already has it, LiteCap says so instead of taking it.",
+    "f8_h": "Out of the way",
+    "f8_p": "Start LiteCap when you log in, and hide the status icon if the shortcut is all you want.",
+    "f9_h": "Updates itself",
+    "f9_p": "Check for updates from the menu and LiteCap installs the new version and restarts. It never checks on its own.",
+
+    "keys_key": "Key",
+    "keys_what": "What happens",
+    "k1": "Freeze the screen and start a selection",
+    "k2_key": "hover a window",
+    "k2": "The whole window is offered, ready to be taken with one click",
+    "k3": "Copy to the clipboard and close",
+    "k4": "Copy <em>and</em> open “Save as”",
+    "k5": "Undo — add {shift} to redo",
+    "k6": "Cancel. Nothing is copied, nothing is written",
+    "k7_key": "arrow keys",
+    "k7": "Move the selection one pixel. Hold {grow} to push an edge out, {shrink} to pull it in",
+    "k8_key": "C",
+    "k8": "Copy the colour under the crosshair. {shift}+C switches between hex and RGB",
+    "k9": "Pin the selection to the screen",
+
+    "dl_h2": "Download",
+    "dl_mac_meta": "Universal · Apple silicon and Intel · macOS 13 or later",
+    "dl_mac_btn": "Download .dmg",
+    "dl_win_meta": "64-bit · Windows 10 and 11",
+    "dl_win_btn": "Download .exe",
+    "dl_win_hint": "installer, no admin needed",
+
+    "warn_h": "Your system will warn you the first time. Here is why.",
+    "warn_1": "LiteCap is not code-signed yet — a signing certificate is a yearly fee this project has not taken on. Nothing is wrong with the download; your operating system simply cannot tell who built it.",
+    "warn_mac": "<strong>macOS:</strong> the first launch is refused. Open <code>System Settings → Privacy &amp; Security</code>, scroll to the bottom, and press <strong>Open Anyway</strong>. Once only.",
+    "warn_win": "<strong>Windows:</strong> SmartScreen shows a blue dialog. Click <strong>More info → Run anyway</strong>. The first time you use “send to a device”, Windows will also ask whether to allow it through the firewall — that is the local server described below.",
+    "warn_sums": "You can verify what you downloaded against the checksums in {mac_manifest} or {win_manifest}.",
+    "warn_mac_manifest": "the macOS manifest",
+    "warn_win_manifest": "the Windows manifest",
+
+    "pv_h2": "Privacy",
+    "pv_sub": "LiteCap does not go online by itself — only in two places, and only after you click.",
+    "pv1_t": "No uploads",
+    "pv1_d": "Screenshots stay on your machine: nothing is uploaded to a server, nothing is relayed. A local delivery goes straight from your computer to your other device and leaves no copy anywhere.",
+    "pv2_t": "No collection",
+    "pv2_d": "No telemetry, no analytics, no crash reporting, no identifier. An update check is a GET of a text file; it reports no version, no identifier and no usage.",
+    "pv3_t": "No history is kept",
+    "pv3_d": "A capture lives in memory long enough to be encoded onto the clipboard, then its buffer is zeroed and freed.",
+    "pv4_t": "Nothing written to disk",
+    "pv4_d": "Unless you pick a path in “Save as” yourself. No auto-save folder, no cache, no history.",
+    "pv5_t": "No admin rights",
+    "pv5_d": "On Windows it needs no administrator rights and installs for your account alone. On macOS it asks for exactly one permission — Screen Recording, without which no screenshot tool can work — and deliberately <em>not</em> Accessibility.",
+    "pv6_t": "Two network calls",
+    "pv6_d": "“Check for Updates” in the menu, and “Send to a device” if you turn it on. No timer, no launch-time ping, no background thread.",
+    "pv_caveat": "a local delivery travels <strong>unencrypted</strong> on your own network. LiteCap says so in the panel itself, every time you use it.",
+
+    "foot_licence": "MIT or Apache-2.0",
+    "foot_feedback": "Feedback:",
+    "foot_mac_manifest": "macOS manifest",
+    "foot_win_manifest": "Windows manifest",
+    "lang_label": "Language",
+    "mt_notice": "This page was translated with machine assistance and has not been checked by a native speaker. The English version is the source.",
+}

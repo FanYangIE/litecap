@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Same proportions as litecap_core::icon: inset .145, arm .225,
+       stroke .082 of the tile. Rectangles, not a stroked path, because
+       that is what the application icon rasterises. -->
+  <rect width="32" height="32" rx="7" fill="#2E9E4A"/>
+  <g fill="#F6FAF5"><rect x="4.64" y="4.64" width="7.2" height="2.62"/><rect x="4.64" y="4.64" width="2.62" height="7.2"/><rect x="20.16" y="4.64" width="7.2" height="2.62"/><rect x="24.74" y="4.64" width="2.62" height="7.2"/><rect x="4.64" y="24.74" width="7.2" height="2.62"/><rect x="4.64" y="20.16" width="2.62" height="7.2"/><rect x="20.16" y="24.74" width="7.2" height="2.62"/><rect x="24.74" y="20.16" width="2.62" height="7.2"/></g>
+</svg>

@@ -1,0 +1,229 @@
+//! The magnifier that follows the pointer while a region is being framed.
+//!
+//! Selecting an exact rectangle by eye is the one part of taking a screenshot
+//! that is genuinely hard: the pointer covers the pixel it is on, and a window
+//! edge one pixel out is invisible until you paste the result. Every serious
+//! screenshot tool answers this the same way — a small zoomed view pinned to
+//! the pointer, with a crosshair on the exact pixel and a readout of where it
+//! is.
+//!
+//! Only the geometry is here. Where the magnifier goes, and what happens when
+//! the pointer reaches the edge of a screen, is the part that breaks quietly
+//! and so is the part worth testing.
+
+use crate::geom::{Point, Rect};
+
+/// Side of the zoomed square, in desktop units.
+pub const SIZE: i32 = 128;
+/// Height of the readout strip beneath it.
+pub const READOUT: i32 = 24;
+/// How many desktop units the zoomed square shows across.
+///
+/// 16 units at 128 points is 8x, which is enough to count individual pixels
+/// without the view becoming an abstract pattern.
+pub const SPAN: i32 = 16;
+/// Distance from the pointer to the nearest corner of the magnifier.
+pub const OFFSET: i32 = 18;
+
+/// Points on screen per desktop unit shown.
+pub fn magnification() -> f64 {
+    SIZE as f64 / SPAN as f64
+}
+
+/// The whole magnifier, readout included, in absolute desktop units.
+///
+/// Below and right of the pointer by default, because that is where there is
+/// usually room and where it does not cover the region being dragged out.
+/// Near an edge it flips to the other side rather than sliding, so it never
+/// sits under the pointer.
+pub fn frame(cursor: Point, desktop: Rect) -> Rect {
+    let width = SIZE;
+    let height = SIZE + READOUT;
+
+    let right = cursor.x + OFFSET;
+    let left = cursor.x - OFFSET - width;
+    let x = if right + width <= desktop.right() {
+        right
+    } else if left >= desktop.x {
+        left
+    } else {
+        // Neither side fits: keep it on screen and accept the overlap.
+        (desktop.right() - width).max(desktop.x)
+    };
+
+    let below = cursor.y + OFFSET;
+    let above = cursor.y - OFFSET - height;
+    let y = if below + height <= desktop.bottom() {
+        below
+    } else if above >= desktop.y {
+        above
+    } else {
+        (desktop.bottom() - height).max(desktop.y)
+    };
+
+    Rect::new(x, y, width, height)
+}
+
+/// The zoomed square on its own, without the readout strip.
+pub fn viewport(frame: Rect) -> Rect {
+    Rect::new(frame.x, frame.y, SIZE, SIZE)
+}
+
+/// The strip that carries the coordinates and colour.
+pub fn readout(frame: Rect) -> Rect {
+    Rect::new(frame.x, frame.y + SIZE, SIZE, READOUT)
+}
+
+/// `1234, 567` — where the pointer is, in desktop units.
+pub fn position_label(cursor: Point) -> String {
+    format!("{}, {}", cursor.x, cursor.y)
+}
+
+/// How the sampled colour is written out.
+///
+/// Two, because the two things people paste a colour into want different
+/// spellings: a stylesheet wants hex, a colour picker or a design tool
+/// usually wants the three numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ColourFormat {
+    #[default]
+    Hex,
+    Rgb,
+}
+
+impl ColourFormat {
+    pub fn next(self) -> Self {
+        match self {
+            ColourFormat::Hex => ColourFormat::Rgb,
+            ColourFormat::Rgb => ColourFormat::Hex,
+        }
+    }
+}
+
+/// `#RRGGBB` from a BGRA sample.
+pub fn colour_label(bgra: [u8; 4]) -> String {
+    colour_label_as(bgra, ColourFormat::Hex)
+}
+
+/// The sampled colour, written the way `format` asks for.
+pub fn colour_label_as(bgra: [u8; 4], format: ColourFormat) -> String {
+    let (r, g, b) = (bgra[2], bgra[1], bgra[0]);
+    match format {
+        ColourFormat::Hex => format!("#{r:02X}{g:02X}{b:02X}"),
+        ColourFormat::Rgb => format!("{r}, {g}, {b}"),
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    /// BGRA in, RGB out. Getting the order wrong is invisible on greys, which
+    /// is most of a screenshot, and wrong on everything that matters.
+    #[test]
+    fn both_formats_read_the_channels_the_right_way_round() {
+        let orange = [0x00, 0x80, 0xFF, 0xFF]; // B=00 G=80 R=FF
+        assert_eq!(colour_label_as(orange, ColourFormat::Hex), "#FF8000");
+        assert_eq!(colour_label_as(orange, ColourFormat::Rgb), "255, 128, 0");
+        assert_eq!(colour_label(orange), "#FF8000", "the default stays hex");
+    }
+
+    #[test]
+    fn the_two_formats_cycle() {
+        let f = ColourFormat::default();
+        assert_eq!(f, ColourFormat::Hex);
+        assert_eq!(f.next(), ColourFormat::Rgb);
+        assert_eq!(f.next().next(), ColourFormat::Hex);
+    }
+
+    #[test]
+    fn every_channel_is_two_digits() {
+        assert_eq!(colour_label_as([0, 0, 0, 255], ColourFormat::Hex), "#000000");
+        assert_eq!(colour_label_as([9, 9, 9, 255], ColourFormat::Hex), "#090909");
+        assert_eq!(
+            colour_label_as([255, 255, 255, 255], ColourFormat::Hex),
+            "#FFFFFF"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desktop() -> Rect {
+        Rect::new(0, 0, 1512, 982)
+    }
+
+    fn height() -> i32 {
+        SIZE + READOUT
+    }
+
+    #[test]
+    fn it_sits_below_and_right_of_the_pointer() {
+        let at = frame(Point::new(400, 300), desktop());
+        assert_eq!(at, Rect::new(418, 318, SIZE, height()));
+    }
+
+    #[test]
+    fn it_flips_at_the_right_edge() {
+        let cursor = Point::new(1500, 300);
+        let at = frame(cursor, desktop());
+        assert_eq!(at.x, cursor.x - OFFSET - SIZE);
+        assert!(at.right() <= desktop().right());
+    }
+
+    #[test]
+    fn it_flips_at_the_bottom_edge() {
+        let cursor = Point::new(400, 970);
+        let at = frame(cursor, desktop());
+        assert_eq!(at.y, cursor.y - OFFSET - height());
+        assert!(at.bottom() <= desktop().bottom());
+    }
+
+    #[test]
+    fn it_flips_on_both_axes_in_the_corner() {
+        let cursor = Point::new(1508, 978);
+        let at = frame(cursor, desktop());
+        assert!(at.right() <= desktop().right() && at.bottom() <= desktop().bottom());
+        assert!(at.x < cursor.x && at.y < cursor.y);
+    }
+
+    /// A desktop narrower than the magnifier is absurd but must not produce a
+    /// rectangle off the side of the screen.
+    #[test]
+    fn it_stays_on_a_desktop_too_small_to_hold_it() {
+        let tiny = Rect::new(0, 0, 100, 100);
+        let at = frame(Point::new(50, 50), tiny);
+        assert!(at.x >= tiny.x && at.y >= tiny.y);
+    }
+
+    /// Second monitor to the left: the desktop origin is negative, and
+    /// clamping against zero instead of the desktop would hide it.
+    #[test]
+    fn it_works_on_a_monitor_left_of_the_primary() {
+        let desktop = Rect::new(-1920, 0, 3432, 1080);
+        let at = frame(Point::new(-1910, 500), desktop);
+        assert!(at.x >= desktop.x, "{at:?}");
+        assert!(at.right() <= desktop.right());
+    }
+
+    #[test]
+    fn the_viewport_and_readout_tile_the_frame() {
+        let at = frame(Point::new(400, 300), desktop());
+        let view = viewport(at);
+        let strip = readout(at);
+        assert_eq!(view.y, at.y);
+        assert_eq!(strip.y, view.bottom());
+        assert_eq!(strip.bottom(), at.bottom());
+        assert_eq!(view.width, strip.width);
+    }
+
+    #[test]
+    fn the_readouts_say_what_they_should() {
+        assert_eq!(position_label(Point::new(-12, 480)), "-12, 480");
+        // BGRA in, #RRGGBB out.
+        assert_eq!(colour_label([0x33, 0x22, 0x11, 0xFF]), "#112233");
+        assert_eq!(magnification(), 8.0);
+    }
+}

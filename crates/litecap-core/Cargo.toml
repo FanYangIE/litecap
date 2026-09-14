@@ -1,0 +1,16 @@
+[package]
+name = "litecap-core"
+description = "Platform-independent core for LiteCap: geometry, pixel buffers, encoding, config."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
+png = { workspace = true }
+qrcode = { version = "0.14.1", default-features = false }
+sha2 = { version = "0.10.9", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"

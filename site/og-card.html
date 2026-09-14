@@ -1,0 +1,55 @@
+<!doctype html>
+<html dir="{dir}">
+<head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1200px;height:630px;overflow:hidden}
+body{
+  background:#f7f9f6; color:#1a1e1b;
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC",
+              "Hiragino Sans","Noto Sans","Noto Sans Thai","Noto Sans Devanagari",
+              "Noto Sans Arabic",Arial,sans-serif;
+  display:flex; flex-direction:column; justify-content:center;
+  padding:0 86px; position:relative;
+}
+/* 背景里放大的裁切标记：品牌记号本身，不是装饰素材 */
+.watermark{
+  position:absolute; inset-inline-end:78px; top:50%; transform:translateY(-50%);
+  width:404px; height:404px; opacity:.10; pointer-events:none;
+}
+.mark{width:76px;height:76px;flex:none}
+.top{display:flex;align-items:center;gap:24px}
+.word{font-size:64px;font-weight:660;letter-spacing:-.022em}
+.rule{width:96px;height:4px;background:#2e9e4a;border-radius:2px;margin:38px 0 34px}
+.desc{
+  font-size:40px; line-height:1.32; font-weight:500; color:#4a524c;
+  max-width:19ch;
+}
+.foot{
+  position:absolute; inset-inline-start:86px; bottom:56px;
+  display:flex; align-items:center; gap:16px;
+  font-size:22px; color:#858e88; letter-spacing:.01em;
+}
+.foot .dot{width:5px;height:5px;border-radius:50%;background:#c9d2c6}
+.foot .site{color:#5b635d}
+</style></head>
+<body>
+  <svg class="watermark" viewBox="0 0 32 32" aria-hidden="true">
+    <g fill="#2E9E4A"><rect x="4.64" y="4.64" width="7.2" height="2.62"/><rect x="4.64" y="4.64" width="2.62" height="7.2"/><rect x="20.16" y="4.64" width="7.2" height="2.62"/><rect x="24.74" y="4.64" width="2.62" height="7.2"/><rect x="4.64" y="24.74" width="7.2" height="2.62"/><rect x="4.64" y="20.16" width="2.62" height="7.2"/><rect x="20.16" y="24.74" width="7.2" height="2.62"/><rect x="24.74" y="20.16" width="2.62" height="7.2"/></g>
+  </svg>
+  <div class="top">
+    <!-- The application icon, same proportions as litecap_core::icon. -->
+    <svg class="mark" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="7" fill="#2E9E4A"/>
+      <g fill="#F6FAF5"><rect x="4.64" y="4.64" width="7.2" height="2.62"/><rect x="4.64" y="4.64" width="2.62" height="7.2"/><rect x="20.16" y="4.64" width="7.2" height="2.62"/><rect x="24.74" y="4.64" width="2.62" height="7.2"/><rect x="4.64" y="24.74" width="7.2" height="2.62"/><rect x="4.64" y="20.16" width="2.62" height="7.2"/><rect x="20.16" y="24.74" width="7.2" height="2.62"/><rect x="24.74" y="20.16" width="2.62" height="7.2"/></g>
+    </svg>
+    <div class="word">LiteCap</div>
+  </div>
+  <div class="rule"></div>
+  <div class="desc">{desc}</div>
+  <div class="foot">
+    <span class="site">litecap.app</span>
+    <span class="dot"></span><span>macOS · Windows</span>
+    <span class="dot"></span><span>{free}</span>
+  </div>
+</body>
+</html>

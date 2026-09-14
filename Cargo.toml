@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/litecap-core",
+    "crates/litecap-platform",
+    "crates/litecap-app",
+]
+
+[workspace.package]
+version = "0.9.11"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT OR Apache-2.0"
+repository = ""  # fill in before publishing the source
+authors = ["LiteCap contributors"]
+
+[workspace.dependencies]
+litecap-core = { path = "crates/litecap-core" }
+litecap-platform = { path = "crates/litecap-platform" }
+png = "0.17"
+windows-sys = "0.59"
+
+# Small binary, no debug symbols shipped, no panic unwinding tables.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiteCap — one shortcut. Capture, mark up, copy, continue.</title>
+<meta name="description" content="A menu-bar screenshot tool for macOS and Windows. Written in Rust against native APIs. No Electron, no account, no uploads.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{
+  --ink:#e8e8ea; --ink-dim:#9a9aa2; --ink-faint:#6a6a72;
+  --bg:#0d0d0f; --panel:#161619; --line:#26262b;
+  --green:#2e9e4a; --green-bright:#3fc563; --blue:#3a7af0; --amber:#d99b32;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--sans); font-size:17px; line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:940px;margin:0 auto;padding:0 28px}
+a{color:var(--green-bright);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3{line-height:1.2;letter-spacing:-0.02em;margin:0}
+code,kbd{font-family:var(--mono)}
+kbd{
+  display:inline-block;padding:2px 7px;border:1px solid var(--line);
+  border-bottom-width:2px;border-radius:5px;background:var(--panel);
+  font-size:.86em;color:var(--ink);white-space:nowrap;
+}
+
+/* ---- header ---- */
+header{border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;padding:20px 0}
+.mark{width:30px;height:30px;flex:none}
+.brand{font-weight:640;font-size:18px;letter-spacing:-0.01em}
+.bar nav{margin-left:auto;display:flex;gap:26px;font-size:15px}
+.bar nav a{color:var(--ink-dim)}
+.bar nav a:hover{color:var(--ink);text-decoration:none}
+
+/* ---- hero ---- */
+.hero{padding:92px 0 76px;border-bottom:1px solid var(--line)}
+.hero h1{font-size:clamp(38px,6.2vw,60px);font-weight:680;max-width:15ch}
+.hero .lede{margin:26px 0 0;font-size:clamp(18px,2.2vw,21px);color:var(--ink-dim);max-width:56ch}
+.hero .lede strong{color:var(--ink);font-weight:560}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:38px;align-items:center}
+.btn{
+  display:inline-flex;align-items:center;gap:9px;padding:13px 22px;border-radius:9px;
+  font-weight:580;font-size:16px;border:1px solid transparent;transition:.14s;
+}
+.btn-primary{background:var(--green);color:#fff}
+.btn-primary:hover{background:var(--green-bright);text-decoration:none}
+.btn-ghost{border-color:var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:#3a3a42;text-decoration:none}
+.btn .os{opacity:.72;font-weight:440;font-size:14px}
+.req{margin-top:16px;font-size:14px;color:var(--ink-faint)}
+
+/* ---- shortcut strip ---- */
+.strip{
+  margin-top:52px;padding:22px 24px;border:1px solid var(--line);border-radius:12px;
+  background:var(--panel);display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;
+  font-size:15px;color:var(--ink-dim);
+}
+.strip .step{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.strip .arrow{color:var(--ink-faint);font-style:normal;margin-right:4px}
+
+/* ---- sections ---- */
+section{padding:76px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:clamp(26px,3.4vw,33px);font-weight:640}
+section .sub{margin:14px 0 0;color:var(--ink-dim);max-width:62ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(258px,1fr));gap:26px;margin-top:44px}
+.card h3{font-size:17px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.card p{margin:0;color:var(--ink-dim);font-size:15.5px}
+.card .ico{width:19px;height:19px;flex:none;color:var(--green-bright)}
+
+/* ---- keys table ---- */
+.tablewrap{margin-top:34px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:15.5px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-faint);font-weight:560;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+td:first-child{white-space:nowrap;width:1%;padding-right:26px}
+
+/* ---- download ---- */
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:40px}
+.dlcard{border:1px solid var(--line);border-radius:12px;padding:26px;background:var(--panel)}
+.dlcard.match{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.dlcard h3{font-size:19px;font-weight:620;margin-bottom:6px}
+.dlcard .meta{color:var(--ink-faint);font-size:14px;margin-bottom:20px}
+.dlcard .btn{width:100%;justify-content:center}
+.dlcard .hint{margin-top:14px;font-size:13.5px;color:var(--ink-faint);text-align:center}
+
+/* ---- notice ---- */
+.notice{
+  margin-top:38px;padding:22px 24px;border:1px solid #3a3020;border-radius:12px;
+  background:#1b160d;
+}
+.notice h3{font-size:16px;font-weight:620;color:var(--amber);margin-bottom:10px;
+  display:flex;align-items:center;gap:9px}
+.notice p{margin:0 0 10px;font-size:15px;color:#cbbfa6}
+.notice p:last-child{margin-bottom:0}
+.notice code{background:#241d10;padding:2px 6px;border-radius:4px;font-size:.9em}
+
+/* ---- privacy ---- */
+.pv{margin-top:40px;display:grid;gap:2px}
+.pv .row{padding:20px 0;border-bottom:1px solid var(--line);display:grid;
+  grid-template-columns:minmax(190px,26%) 1fr;gap:26px}
+.pv .row:last-child{border-bottom:0}
+.pv dt{font-weight:600;font-size:16px}
+.pv dd{margin:0;color:var(--ink-dim);font-size:15.5px}
+.caveat{margin-top:26px;padding:18px 22px;border-left:3px solid var(--amber);
+  background:var(--panel);border-radius:0 8px 8px 0}
+.caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
+.caveat strong{color:var(--ink)}
+
+/* ---- footer ---- */
+footer{padding:44px 0 66px;color:var(--ink-faint);font-size:14.5px}
+footer .fl{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
+footer a{color:var(--ink-dim)}
+
+@media (max-width:620px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  .hero{padding:64px 0 54px}
+  section{padding:56px 0}
+  .pv .row{grid-template-columns:1fr;gap:6px}
+  td:first-child{white-space:normal}
+  /* The steps read as one line each on a wide screen; on a phone that is what
+     pushes the page wider than the viewport, and a horizontal scrollbar on a
+     download page is worse than a wrapped phrase. */
+  .strip{padding:18px 18px;gap:10px 18px}
+  .strip .step{white-space:normal}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <svg class="mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="7" fill="#17171a" stroke="#2a2a30"/>
+      <g stroke="#3fc563" stroke-width="2.2" stroke-linecap="round">
+        <path d="M9 12V9.5h2.5M20.5 9H23v2.5M23 20v2.5h-2.5M11.5 23H9v-2.5"/>
+      </g>
+    </svg>
+    <span class="brand">LiteCap</span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <h1>One shortcut. Capture, mark up, copy, continue.</h1>
+    <p class="lede">A menu-bar screenshot tool for macOS and Windows, written in
+      Rust against each platform's native APIs. <strong>No Electron, no account,
+      no uploads.</strong></p>
+
+    <div class="cta">
+      <a class="btn btn-primary" href="#download" id="cta-primary">
+        Download <span class="os" id="cta-os"></span>
+      </a>
+      <a class="btn btn-ghost" href="#features">What it does</a>
+    </div>
+    <p class="req">macOS 13 or later (Intel and Apple silicon) · Windows 10/11 (x64) · free and open source</p>
+
+    <div class="strip">
+      <span class="step"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd></span>
+      <span class="step"><i class="arrow">→</i> drag a rectangle</span>
+      <span class="step"><i class="arrow">→</i> box it, arrow it, blur it, label it</span>
+      <span class="step"><i class="arrow">→</i> <kbd>Return</kbd></span>
+      <span class="step"><i class="arrow">→</i> it is on your clipboard</span>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <p class="sub">The screen freezes the moment you press the shortcut, so nothing
+      moves while you frame the shot. Everything after that happens on the frozen
+      image.</p>
+
+    <div class="grid">
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
+          Mark it up</h3>
+        <p>Rectangle, ellipse, arrow, freehand pen, mosaic and text. Marks stay
+          editable: drag one to move it, drag a grip to resize it, double-click a
+          label to retype it. Undo and redo throughout.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 7h15"/></svg>
+          Snap to a window</h3>
+        <p>Hover any window and the whole thing is offered, framed exactly — no
+          shadow, no stray desktop at the edges. One click takes it.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5 17.5 17.5"/></svg>
+          Pixel-exact edges</h3>
+        <p>A magnifier follows the pointer with a crosshair on the exact pixel and
+          a readout of its position and colour. Nearest-neighbour, so you can
+          count individual pixels.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13V3.5"/><path d="M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v4h13v-4"/></svg>
+          Send to a phone</h3>
+        <p>Optional, and off until you turn it on. Serves one image on your own
+          local network behind an unguessable address that expires on its own.
+          Scan the QR code and it is on the other device.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="2" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="6.2" width="4.6" height="4.6" rx=".6"/><rect x="14.6" y="6.2" width="3.4" height="4.6" rx=".6"/><rect x="2" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="14.6" width="4.6" height="3.4" rx=".6"/></svg>
+          Blur out a password</h3>
+        <p>The mosaic brush pixelates what it covers, in the finished image and
+          not just on screen. Freehand marks are fixed once drawn — a mosaic that
+          could be dragged larger would stop covering what it was drawn to hide.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14 11 11 0 0 1 0-14"/></svg>
+          19 languages</h3>
+        <p>The interface follows your system's language, or you can pick one in
+          settings. English, Chinese, Japanese, Korean, and fifteen more.</p>
+      </div>
+    </div>
+
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Key</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd></td><td>Freeze the screen and start a selection</td></tr>
+        <tr><td>hover a window</td><td>The whole window is offered, ready to be taken with one click</td></tr>
+        <tr><td><kbd>Return</kbd></td><td>Copy to the clipboard and close</td></tr>
+        <tr><td><kbd>⌘S</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Copy <em>and</em> open “Save as”</td></tr>
+        <tr><td><kbd>⌘Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo — add <kbd>⇧</kbd> to redo</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Cancel. Nothing is copied, nothing is written</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <p class="sub">Version 0.9.0. The same build for everyone — there is no
+      “pro” edition and nothing to sign in to.</p>
+
+    <div class="dl">
+      <div class="dlcard" id="card-mac">
+        <h3>macOS</h3>
+        <p class="meta">Universal · Apple silicon and Intel · macOS 13 or later</p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.0.dmg">Download&nbsp;.dmg</a>
+        <p class="hint">870&nbsp;KB</p>
+      </div>
+      <div class="dlcard" id="card-win">
+        <h3>Windows</h3>
+        <p class="meta">64-bit · Windows 10 and 11</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.0-x64.exe">Download&nbsp;.exe</a>
+        <p class="hint">750&nbsp;KB · portable, no installer</p>
+      </div>
+    </div>
+
+    <div class="notice">
+      <h3><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3.5 18 17H2z"/><path d="M10 8v4M10 14.5v.5"/></svg>
+        Your system will warn you the first time. Here is why.</h3>
+      <p>LiteCap is not code-signed yet — a signing certificate is a yearly fee
+        this project has not taken on. Nothing is wrong with the download; your
+        operating system simply cannot tell who built it.</p>
+      <p><strong>macOS:</strong> the first launch is refused. Open
+        <code>System Settings → Privacy &amp; Security</code>, scroll to the
+        bottom, and press <strong>Open Anyway</strong>. Once only.</p>
+      <p><strong>Windows:</strong> SmartScreen shows a blue dialog. Click
+        <strong>More info → Run anyway</strong>. The first time you use “send to
+        a device”, Windows will also ask whether to allow it through the
+        firewall — that is the local server described below.</p>
+      <p>You can verify what you downloaded against the checksums in
+        <a href="/updates/macos/release.txt">the macOS manifest</a> or
+        <a href="/updates/windows/release.txt">the Windows manifest</a>.</p>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <h2>Privacy</h2>
+    <p class="sub">Short version: LiteCap reaches the network in exactly two
+      places, and both of them are a button you pressed.</p>
+
+    <dl class="pv">
+      <div class="row">
+        <dt>Nothing is uploaded</dt>
+        <dd>There is nowhere for a screenshot to go: no account, no server of
+          ours, no relay. A local delivery goes from your machine to your other
+          device directly and leaves no copy anywhere.</dd>
+      </div>
+      <div class="row">
+        <dt>Nothing is collected</dt>
+        <dd>No telemetry, no analytics, no crash reporting, no identifier. An
+          update check is a plain GET of a text file; it reports no version, no
+          identifier and no usage. What a server learns is what any web server
+          sees — that some address asked for a file.</dd>
+      </div>
+      <div class="row">
+        <dt>No history is kept</dt>
+        <dd>A capture lives in memory long enough to be encoded onto the
+          clipboard, then its buffer is zeroed and freed. Nothing records what
+          you captured, when, or where you sent it.</dd>
+      </div>
+      <div class="row">
+        <dt>Nothing is written to disk</dt>
+        <dd>Unless you pick a path in “Save as” yourself. No temp file, no
+          auto-save folder, no cache. LiteCap also never reads your files: the
+          only path it touches is one you choose in a system dialog, plus its
+          own optional config file.</dd>
+      </div>
+      <div class="row">
+        <dt>No admin rights</dt>
+        <dd>On Windows it asks for no permission at all. On macOS it asks for
+          exactly one — Screen Recording, without which no screenshot tool can
+          work — and deliberately <em>not</em> Accessibility, which would let it
+          see every keystroke you type.</dd>
+      </div>
+      <div class="row">
+        <dt>The two network calls</dt>
+        <dd>“Check for Updates” in the menu, and “Send to a device” if you turn
+          it on. No timer, no launch-time ping, no background thread.</dd>
+      </div>
+    </dl>
+
+    <div class="caveat">
+      <p><strong>One caveat rather than a promise:</strong> a local delivery
+        travels <strong>unencrypted</strong> on your own network. Anyone on the
+        same network who guesses the address within its two-minute window could
+        read the image. LiteCap says so in the panel itself, every time you use
+        it.</p>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <div class="wrap fl">
+    <span>LiteCap 0.9.0</span>
+    <span>·</span>
+    <span>MIT or Apache-2.0</span>
+    <span>·</span>
+    <a href="/updates/macos/release.txt">macOS manifest</a>
+    <a href="/updates/windows/release.txt">Windows manifest</a>
+  </div>
+</footer>
+
+<script>
+// Highlight the download that matches the visitor, and name it on the hero
+// button. Both downloads stay visible and clickable: guessing wrong must never
+// hide the one somebody actually needs.
+(function () {
+  var ua = navigator.userAgent;
+  var mac = /Mac|iPhone|iPad/.test(ua);
+  var win = /Windows/.test(ua);
+  var os = document.getElementById('cta-os');
+  var primary = document.getElementById('cta-primary');
+  if (mac) {
+    document.getElementById('card-mac').classList.add('match');
+    os.textContent = 'for macOS';
+    primary.href = '/updates/macos/LiteCap-0.9.0.dmg';
+  } else if (win) {
+    document.getElementById('card-win').classList.add('match');
+    os.textContent = 'for Windows';
+    primary.href = '/updates/windows/LiteCap-0.9.0-x64.exe';
+  }
+})();
+</script>
+</body>
+</html>

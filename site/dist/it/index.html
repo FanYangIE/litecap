@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="it" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiteCap — cattura schermo per macOS e Windows</title>
+<meta name="description" content="Uno strumento di cattura schermo che vive nella barra dei menu di macOS e nell’area di notifica di Windows. Scritto in Rust sulle API native. Niente Electron, niente account, niente caricamenti.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#f7f9f6">
+<link rel="alternate" hreflang="en" href="https://litecap.app/">
+<link rel="alternate" hreflang="zh-Hans" href="https://litecap.app/zh/">
+<link rel="alternate" hreflang="zh-Hant" href="https://litecap.app/zh-Hant/">
+<link rel="alternate" hreflang="ja" href="https://litecap.app/ja/">
+<link rel="alternate" hreflang="ko" href="https://litecap.app/ko/">
+<link rel="alternate" hreflang="es" href="https://litecap.app/es/">
+<link rel="alternate" hreflang="fr" href="https://litecap.app/fr/">
+<link rel="alternate" hreflang="de" href="https://litecap.app/de/">
+<link rel="alternate" hreflang="pt" href="https://litecap.app/pt/">
+<link rel="alternate" hreflang="ru" href="https://litecap.app/ru/">
+<link rel="alternate" hreflang="it" href="https://litecap.app/it/">
+<link rel="alternate" hreflang="nl" href="https://litecap.app/nl/">
+<link rel="alternate" hreflang="pl" href="https://litecap.app/pl/">
+<link rel="alternate" hreflang="tr" href="https://litecap.app/tr/">
+<link rel="alternate" hreflang="vi" href="https://litecap.app/vi/">
+<link rel="alternate" hreflang="th" href="https://litecap.app/th/">
+<link rel="alternate" hreflang="id" href="https://litecap.app/id/">
+<link rel="alternate" hreflang="hi" href="https://litecap.app/hi/">
+<link rel="alternate" hreflang="ar" href="https://litecap.app/ar/">
+<link rel="alternate" hreflang="x-default" href="https://litecap.app/">
+<link rel="canonical" href="https://litecap.app/it/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LiteCap">
+<meta property="og:url" content="https://litecap.app/it/">
+<meta property="og:title" content="LiteCap — cattura schermo per macOS e Windows">
+<meta property="og:description" content="Uno strumento di cattura schermo che vive nella barra dei menu di macOS e nell’area di notifica di Windows. Scritto in Rust sulle API native. Niente Electron, niente account, niente caricamenti.">
+<meta property="og:image" content="https://litecap.app/og/it.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="LiteCap — cattura schermo per macOS e Windows">
+<meta property="og:locale" content="it_IT">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="pt_PT">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="nl_NL">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:locale:alternate" content="vi_VN">
+<meta property="og:locale:alternate" content="th_TH">
+<meta property="og:locale:alternate" content="id_ID">
+<meta property="og:locale:alternate" content="hi_IN">
+<meta property="og:locale:alternate" content="ar_AR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="LiteCap — cattura schermo per macOS e Windows">
+<meta name="twitter:description" content="Uno strumento di cattura schermo che vive nella barra dei menu di macOS e nell’area di notifica di Windows. Scritto in Rust sulle API native. Niente Electron, niente account, niente caricamenti.">
+<meta name="twitter:image" content="https://litecap.app/og/it.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Uno strumento di cattura schermo che vive nella barra dei menu di macOS e nell’area di notifica di Windows. Scritto in Rust sulle API native. Niente Electron, niente account, niente caricamenti.","url":"https://litecap.app/it/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.11","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.11.dmg","https://litecap.app/updates/windows/LiteCap-0.9.11-setup.exe"],"image":"https://litecap.app/og/it.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<style>
+:root{
+  /* Neutrals carry a trace of the brand green rather than being flat grey,
+     so the page and the icon look like one thing. */
+  --ink:#1a1e1b; --ink-dim:#5b635d; --ink-faint:#858e88;
+  --bg:#f7f9f6; --panel:#ffffff; --line:#e0e6dd;
+  /* Three greens, because one cannot do three jobs on a light ground:
+     #2e9e4a is the icon's field and stays the brand; text needs a darker
+     one to be readable; the button needs white on it to be readable. */
+  --green:#2e9e4a; --green-ink:#1f7a38;
+  --green-btn:#268a41; --green-btn-hover:#2e9e4a;
+  --amber:#8a6316;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  /* The trailing two carry ⌘ ⌥ ⌃ ⇧: Consolas does not, and a
+     Windows reader would get tofu where the Mac keys should be. */
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace,
+         "Apple Symbols","Segoe UI Symbol";
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--sans); font-size:17px; line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:940px;margin:0 auto;padding:0 28px}
+a{color:var(--green-ink);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3{line-height:1.2;letter-spacing:-0.02em;margin:0}
+code,kbd{font-family:var(--mono)}
+kbd{
+  display:inline-block;padding:2px 7px;border:1px solid var(--line);
+  border-bottom-width:2px;border-radius:5px;background:var(--panel);
+  box-shadow:0 1px 0 rgba(26,30,27,.05);
+  font-size:.86em;color:var(--ink);white-space:nowrap;
+}
+
+/* ---- header ---- */
+header{border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;padding:20px 0}
+.mark{width:30px;height:30px;flex:none}
+.brand{font-weight:640;font-size:18px;letter-spacing:-0.01em}
+.bar nav{margin-inline-start:auto;display:flex;gap:26px;font-size:15px}
+.bar nav a{color:var(--ink-dim)}
+.bar nav a:hover{color:var(--ink);text-decoration:none}
+
+/* ---- hero ---- */
+.hero{padding:92px 0 76px;border-bottom:1px solid var(--line)}
+.hero h1{font-size:clamp(38px,6.2vw,60px);font-weight:680;max-width:15ch}
+.hero .lede{margin:26px 0 0;font-size:clamp(18px,2.2vw,21px);color:var(--ink-dim);max-width:56ch}
+.hero .lede strong{color:var(--ink);font-weight:560}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:38px;align-items:center}
+.btn{
+  display:inline-flex;align-items:center;gap:9px;padding:13px 22px;border-radius:9px;
+  font-weight:580;font-size:16px;border:1px solid transparent;transition:.14s;
+}
+.btn-primary{background:var(--green-btn);color:#fff}
+.btn-primary:hover{background:var(--green-btn-hover);text-decoration:none}
+.btn-ghost{border-color:var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:#bcc7b8;text-decoration:none}
+.btn .os{opacity:.72;font-weight:440;font-size:14px}
+.req{margin-top:16px;font-size:14px;color:var(--ink-faint)}
+
+/* ---- shortcut strip ---- */
+.strip{
+  margin-top:52px;padding:22px 24px;border:1px solid var(--line);border-radius:12px;
+  background:var(--panel);display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;
+  font-size:15px;color:var(--ink-dim);
+}
+.strip .step{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.strip .arrow{color:var(--ink-faint);font-style:normal;margin-inline-end:4px}
+[dir=rtl] .strip .arrow{transform:scaleX(-1);display:inline-block}
+
+/* ---- sections ---- */
+section{padding:76px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:clamp(26px,3.4vw,33px);font-weight:640}
+section .sub{margin:14px 0 0;color:var(--ink-dim);max-width:62ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(258px,1fr));gap:26px;margin-top:44px}
+.card h3{font-size:17px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.card p{margin:0;color:var(--ink-dim);font-size:15.5px}
+.card .ico{width:19px;height:19px;flex:none;color:var(--green)}
+
+/* ---- keys table ---- */
+.tablewrap{margin-top:34px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:15.5px}
+th,td{text-align:start;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-faint);font-weight:560;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
+
+/* ---- download ---- */
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:40px}
+.dlcard{border:1px solid var(--line);border-radius:12px;padding:26px;background:var(--panel);
+  box-shadow:0 1px 2px rgba(26,30,27,.04)}
+.dlcard.match{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.dlcard h3{font-size:19px;font-weight:620;margin-bottom:6px}
+.dlcard .meta{color:var(--ink-faint);font-size:14px;margin-bottom:20px}
+.dlcard .btn{width:100%;justify-content:center}
+.dlcard .hint{margin-top:14px;font-size:13.5px;color:var(--ink-faint);text-align:center}
+
+/* ---- notice ---- */
+.notice{
+  margin-top:38px;padding:22px 24px;border:1px solid #ecdcb4;border-radius:12px;
+  background:#fdf7e8;
+}
+.notice h3{font-size:16px;font-weight:620;color:var(--amber);margin-bottom:10px;
+  display:flex;align-items:center;gap:9px}
+.notice p{margin:0 0 10px;font-size:15px;color:#6b5a33}
+.notice p:last-child{margin-bottom:0}
+.notice code{background:#f5e9cd;padding:2px 6px;border-radius:4px;font-size:.9em}
+
+/* ---- privacy ---- */
+.pv{margin-top:40px;display:grid;gap:2px}
+.pv .row{padding:20px 0;border-bottom:1px solid var(--line);display:grid;
+  grid-template-columns:minmax(190px,26%) 1fr;gap:26px}
+.pv .row:last-child{border-bottom:0}
+.pv dt{font-weight:600;font-size:16px}
+.pv dd{margin:0;color:var(--ink-dim);font-size:15.5px}
+.caveat{margin-top:26px;padding:18px 22px;border-inline-start:3px solid #d09a2a;
+  background:var(--panel);border-radius:0 8px 8px 0}
+[dir=rtl] .caveat{border-radius:8px 0 0 8px}
+.caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
+.caveat strong{color:var(--ink)}
+
+/* ---- footer ---- */
+.langpick select{
+  background:var(--panel);color:var(--ink-dim);border:1px solid var(--line);
+  border-radius:7px;padding:5px 9px;font:inherit;font-size:14px;cursor:pointer;
+}
+.langpick select:hover{color:var(--ink)}
+/* Shown only by the <noscript> rule above: the <select> needs a
+   script to navigate, so without one it must not be the only way. */
+.langpick .nojs{display:none;font-size:13px;color:var(--ink-dim)}
+.langpick .nojs a{color:var(--ink-dim)}
+.mtbar{
+  border:1px solid #e7e0c8;background:#fbf8ec;border-radius:10px;
+  padding:12px 16px;margin:22px 0 -22px;font-size:14px;color:#6e6647;
+}
+footer{padding:44px 0 66px;color:var(--ink-faint);font-size:14.5px}
+footer .fl{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
+footer a{color:var(--ink-dim)}
+
+@media (max-width:620px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  .hero{padding:64px 0 54px}
+  section{padding:56px 0}
+  .pv .row{grid-template-columns:1fr;gap:6px}
+  td:first-child{white-space:normal}
+  /* The steps read as one line each on a wide screen; on a phone that is what
+     pushes the page wider than the viewport, and a horizontal scrollbar on a
+     download page is worse than a wrapped phrase. */
+  .strip{padding:18px 18px;gap:10px 18px}
+  .strip .step{white-space:normal}
+}
+</style>
+<noscript><style>.langpick select{display:none}.langpick .nojs{display:inline}.bar nav{flex-wrap:wrap;row-gap:6px}</style></noscript>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <!-- The application icon itself, same geometry as litecap_core::icon and
+         favicon.svg: inset .145, arm .225, stroke .082 of the tile. -->
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="#2E9E4A"/>
+      <g fill="#F6FAF5"><rect x="4.64" y="4.64" width="7.2" height="2.62"/><rect x="4.64" y="4.64" width="2.62" height="7.2"/><rect x="20.16" y="4.64" width="7.2" height="2.62"/><rect x="24.74" y="4.64" width="2.62" height="7.2"/><rect x="4.64" y="24.74" width="7.2" height="2.62"/><rect x="4.64" y="20.16" width="2.62" height="7.2"/><rect x="20.16" y="24.74" width="7.2" height="2.62"/><rect x="24.74" y="20.16" width="2.62" height="7.2"/></g>
+    </svg>
+    <span class="brand">LiteCap</span>
+    <nav>
+      <a href="#features">Funzioni</a>
+      <a href="#download">Scarica</a>
+      <a href="#privacy">Privacy</a>
+      <span class="langpick"><select aria-label="Lingua" onchange="if(this.value)location.href=this.value"><option value="/">English</option><option value="/zh/">简体中文</option><option value="/zh-Hant/">繁體中文</option><option value="/ja/">日本語</option><option value="/ko/">한국어</option><option value="/es/">Español</option><option value="/fr/">Français</option><option value="/de/">Deutsch</option><option value="/pt/">Português</option><option value="/ru/">Русский</option><option value="/it/" selected>Italiano</option><option value="/nl/">Nederlands</option><option value="/pl/">Polski</option><option value="/tr/">Türkçe</option><option value="/vi/">Tiếng Việt</option><option value="/th/">ไทย</option><option value="/id/">Bahasa Indonesia</option><option value="/hi/">हिन्दी</option><option value="/ar/">العربية</option></select><span class="nojs"><a href="/">English</a> · <a href="/zh/">简体中文</a> · <a href="/zh-Hant/">繁體中文</a> · <a href="/ja/">日本語</a> · <a href="/ko/">한국어</a> · <a href="/es/">Español</a> · <a href="/fr/">Français</a> · <a href="/de/">Deutsch</a> · <a href="/pt/">Português</a> · <a href="/ru/">Русский</a> · Italiano · <a href="/nl/">Nederlands</a> · <a href="/pl/">Polski</a> · <a href="/tr/">Türkçe</a> · <a href="/vi/">Tiếng Việt</a> · <a href="/th/">ไทย</a> · <a href="/id/">Bahasa Indonesia</a> · <a href="/hi/">हिन्दी</a> · <a href="/ar/">العربية</a></span></span>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mtbar">Questa pagina è stata tradotta con l’aiuto di un traduttore automatico e non è stata riletta da un madrelingua. Fa fede la versione inglese.</div>
+  <div class="hero">
+    <h1>Una scorciatoia. Cattura, annota, copia, riprendi.</h1>
+    <p class="lede">Uno strumento di cattura schermo che vive nella barra dei menu di macOS e nell’area di notifica di Windows, scritto in Rust sulle API native di ciascuna piattaforma. <strong>Niente Electron, niente account, niente caricamenti.</strong></p>
+
+    <div class="cta">
+      <a class="btn btn-primary" href="#download" id="cta-primary">
+        Scarica <span class="os" id="cta-os"></span>
+      </a>
+      <a class="btn btn-ghost" href="#features">Cosa fa</a>
+    </div>
+    <p class="req">macOS 13 o successivo (Intel e Apple silicon) · Windows 10/11 (x64) · libero e open source</p>
+
+    <div class="strip">
+      <span class="step"><kbd>⌃⌥A</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd></span>
+      <span class="step"><i class="arrow">→</i> trascina un rettangolo</span>
+      <span class="step"><i class="arrow">→</i> inquadra, indica, sfoca, etichetta</span>
+      <span class="step"><i class="arrow">→</i> <kbd>Return</kbd> / <kbd>Enter</kbd></span>
+      <span class="step"><i class="arrow">→</i> è negli appunti</span>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>Cosa fa</h2>
+    <p class="sub">Lo schermo si congela nell’istante in cui premi la scorciatoia, così niente si muove mentre scegli l’inquadratura.</p>
+
+    <div class="grid">
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
+          Annotare sopra</h3>
+        <p>Rettangolo, ellisse, freccia, matita, mosaico e testo. Le forme restano modificabili dopo il tracciamento, con annulla e ripristina in qualsiasi momento.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
+          Fissala sullo schermo</h3>
+        <p>Tieni una cattura in primo piano mentre lavori. Trascinala dove vuoi, ingrandisci con la rotellina, doppio clic per riporla.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 7h15"/></svg>
+          Aggancio a una finestra</h3>
+        <p>Passa sopra una finestra e ti viene offerta intera, ritagliata sui suoi bordi. Un clic e l’hai presa.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5 17.5 17.5"/></svg>
+          Bordi al pixel</h3>
+        <p>Una lente segue il puntatore e mostra il pixel esatto sotto il mirino, con posizione e colore.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13V3.5"/><path d="M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v4h13v-4"/></svg>
+          Manda al telefono</h3>
+        <p>Facoltativo e spento finché non lo accendi. Inquadra il codice QR e la cattura si apre sul telefono attraverso la tua rete locale.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="2" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="6.2" width="4.6" height="4.6" rx=".6"/><rect x="14.6" y="6.2" width="3.4" height="4.6" rx=".6"/><rect x="2" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="14.6" width="4.6" height="3.4" rx=".6"/></svg>
+          Oscura ciò che è sensibile</h3>
+        <p>Il pennello a mosaico pixella ciò su cui passi, anche nell’immagine salvata.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14 11 11 0 0 1 0-14"/></svg>
+          19 lingue</h3>
+        <p>L’interfaccia segue la lingua di sistema, oppure la scegli nelle impostazioni.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="1.5" y="5" width="17" height="10" rx="1.6"/><path d="M5 8.6h.01M8 8.6h.01M11 8.6h.01M14 8.6h.01M6.6 11.8h6.8"/></svg>
+          La tua scorciatoia</h3>
+        <p>Registra la combinazione che preferisci nelle impostazioni. Se un’altra applicazione la usa già, LiteCap te lo dice invece di prendersela.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 2.6v6.6"/><path d="M14.7 5.3a6.6 6.6 0 1 1-9.4 0"/></svg>
+          Non intralcia</h3>
+        <p>Avvia LiteCap all’accesso e nascondi l’icona di stato se ti basta la scorciatoia.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M17 3.2v3.6h-3.6"/></svg>
+          Si aggiorna da sé</h3>
+        <p>Cerca aggiornamenti dal menu: LiteCap installa la nuova versione e si riavvia. Da solo non controlla mai.</p>
+      </div>
+    </div>
+
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Tasto</th><th>Cosa succede</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>⌃⌥A</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd></td><td>Congela lo schermo e avvia una selezione</td></tr>
+        <tr><td>passare su una finestra</td><td>La finestra intera viene offerta, pronta da prendere con un clic</td></tr>
+        <tr><td><kbd>Return</kbd>&nbsp;/&nbsp;<kbd>Enter</kbd>&nbsp;&nbsp;<kbd>⌘C</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copia negli appunti e chiudi</td></tr>
+        <tr><td><kbd>⌘S</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Copia <em>e in più</em> apre «Salva con nome»</td></tr>
+        <tr><td><kbd>⌘Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Annulla — con <kbd>Shift</kbd> ripristina</td></tr>
+        <tr><td><kbd>⌘P</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Fissare la selezione sullo schermo</td></tr>
+        <tr><td>frecce</td><td>Spostano la selezione di un pixel. Tieni <kbd>⌘</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd> per spingere un bordo in fuori, <kbd>Shift</kbd> per tirarlo dentro</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Copia il colore sotto il mirino. <kbd>Shift</kbd>+C alterna fra esadecimale e RGB</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Abbandona. Non copia niente e non scrive niente</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2>Scarica</h2>
+
+    <div class="dl">
+      <div class="dlcard" id="card-mac">
+        <h3>macOS</h3>
+        <p class="meta">Universal · Apple silicon e Intel · macOS 13 o successivo</p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.11.dmg">Scarica il .dmg</a>
+        <p class="hint"><bdi dir="ltr">902&nbsp;KB</bdi></p>
+      </div>
+      <div class="dlcard" id="card-win">
+        <h3>Windows</h3>
+        <p class="meta">64 bit · Windows 10 e 11</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.11-setup.exe">Scarica l’.exe</a>
+        <p class="hint"><bdi dir="ltr">406&nbsp;KB</bdi> · programma di installazione, senza privilegi di amministratore</p>
+      </div>
+    </div>
+
+    <div class="notice">
+      <h3><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3.5 18 17H2z"/><path d="M10 8v4M10 14.5v.5"/></svg>
+        La prima volta il sistema ti avviserà. Ecco perché.</h3>
+      <p>LiteCap non è ancora firmato digitalmente: un certificato di firma è una quota annuale che il progetto per ora non si è assunto. Il file scaricato non ha nulla che non va; è il sistema operativo che non può sapere chi lo ha prodotto.</p>
+      <p><strong>macOS:</strong> il primo avvio viene rifiutato. Apri <code>Impostazioni di Sistema → Privacy e sicurezza</code>, scorri fino in fondo e fai clic su <strong>Apri comunque</strong>. Una volta sola.</p>
+      <p><strong>Windows:</strong> SmartScreen mostra un riquadro blu. Fai clic su <strong>Ulteriori informazioni → Esegui comunque</strong>. La prima volta che usi «invia a un dispositivo», Windows chiede anche il permesso del firewall: è il server locale descritto più sotto.</p>
+      <p>Puoi verificare il file scaricato con le somme di controllo in <a href="/updates/macos/release.txt">il manifest macOS</a> o <a href="/updates/windows/release.txt">il manifest Windows</a>.</p>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <h2>Privacy</h2>
+    <p class="sub">LiteCap non va in rete da solo: soltanto in due punti, e soltanto dopo un clic.</p>
+
+    <dl class="pv">
+      <div class="row">
+        <dt>Nessun caricamento</dt>
+        <dd>Le catture restano sulla tua macchina: niente viene caricato su un server, niente viene inoltrato. Un invio locale va dritto dal tuo computer all’altro tuo dispositivo e non lascia copie da nessuna parte.</dd>
+      </div>
+      <div class="row">
+        <dt>Nessuna raccolta</dt>
+        <dd>Nessuna telemetria, nessuna analisi, nessun rapporto di arresto, nessun identificativo. Il controllo aggiornamenti è una GET su un file di testo; non comunica versione, né identificativo, né uso.</dd>
+      </div>
+      <div class="row">
+        <dt>Nessuna cronologia</dt>
+        <dd>Una cattura vive in memoria solo il tempo di essere codificata per gli appunti; poi il suo buffer viene azzerato e liberato.</dd>
+      </div>
+      <div class="row">
+        <dt>Niente scritto su disco</dt>
+        <dd>A meno che non scelga tu un percorso in «Salva con nome». Nessuna cartella di salvataggio automatico, nessuna cache, nessuna cronologia.</dd>
+      </div>
+      <div class="row">
+        <dt>Nessun privilegio di amministratore</dt>
+        <dd>Su Windows non richiede diritti di amministratore e si installa solo per il tuo account. Su macOS chiede esattamente un permesso — Registrazione schermo, senza cui nessuno strumento di cattura può funzionare — e deliberatamente <em>non</em> chiede Accessibilità.</dd>
+      </div>
+      <div class="row">
+        <dt>Due accessi di rete</dt>
+        <dd>«Cerca aggiornamenti» nel menu e «Invia a un dispositivo» se lo attivi. Nessun timer, nessun ping all’avvio, nessun thread in secondo piano.</dd>
+      </div>
+    </dl>
+
+    <div class="caveat">
+      <p>un invio locale viaggia <strong>in chiaro</strong> sulla tua rete. LiteCap lo dice nel pannello stesso, ogni volta che lo usi.</p>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <div class="wrap fl">
+    <span>LiteCap 0.9.11</span>
+    <span>·</span>
+    <span>MIT o Apache-2.0</span>
+    <span>·</span>
+    <!-- Isolated, or bidi reorders the address on the Arabic page. -->
+    <span>Feedback:<a href="mailto:imfan.yang@gmail.com"><bdi dir="ltr">imfan.yang@gmail.com</bdi></a></span>
+    <span>·</span>
+    <a href="/updates/macos/release.txt">manifest macOS</a>
+    <a href="/updates/windows/release.txt">manifest Windows</a>
+  </div>
+</footer>
+
+<script>
+// Highlight the download that matches the visitor, and name it on the hero
+// button. Both downloads stay visible and clickable: guessing wrong must never
+// hide the one somebody actually needs.
+(function () {
+  var ua = navigator.userAgent;
+  var mac = /Mac|iPhone|iPad/.test(ua);
+  var win = /Windows/.test(ua);
+  var os = document.getElementById('cta-os');
+  var primary = document.getElementById('cta-primary');
+  if (mac) {
+    document.getElementById('card-mac').classList.add('match');
+    os.textContent = 'per macOS';
+    primary.href = '/updates/macos/LiteCap-0.9.11.dmg';
+  } else if (win) {
+    document.getElementById('card-win').classList.add('match');
+    os.textContent = 'per Windows';
+    primary.href = '/updates/windows/LiteCap-0.9.11-setup.exe';
+  }
+})();
+</script>
+</body>
+</html>
