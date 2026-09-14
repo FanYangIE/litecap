@@ -61,7 +61,7 @@
 <meta name="twitter:title" content="LiteCap — công cụ chụp màn hình cho macOS và Windows">
 <meta name="twitter:description" content="Công cụ chụp màn hình nằm trên thanh menu của macOS và khay thông báo của Windows. Viết bằng Rust trên API gốc của hệ thống. Không Electron, không tài khoản, không tải lên.">
 <meta name="twitter:image" content="https://litecap.app/og/vi.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Công cụ chụp màn hình nằm trên thanh menu của macOS và khay thông báo của Windows. Viết bằng Rust trên API gốc của hệ thống. Không Electron, không tài khoản, không tải lên.","url":"https://litecap.app/vi/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.11","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.11.dmg","https://litecap.app/updates/windows/LiteCap-0.9.11-setup.exe"],"image":"https://litecap.app/og/vi.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Công cụ chụp màn hình nằm trên thanh menu của macOS và khay thông báo của Windows. Viết bằng Rust trên API gốc của hệ thống. Không Electron, không tài khoản, không tải lên.","url":"https://litecap.app/vi/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.12","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.12.dmg","https://litecap.app/updates/windows/LiteCap-0.9.12-setup.exe"],"image":"https://litecap.app/og/vi.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{
   /* Neutrals carry a trace of the brand green rather than being flat grey,
@@ -316,7 +316,7 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M17 3.2v3.6h-3.6"/></svg>
           Tự cập nhật</h3>
-        <p>Chọn kiểm tra cập nhật trong trình đơn, LiteCap sẽ cài bản mới và khởi động lại. Nó không bao giờ tự đi kiểm tra.</p>
+        <p>Thỉnh thoảng LiteCap xem có bản mới không và báo trong trình đơn khi có. Nó không cài gì cho đến khi bạn chọn, và bạn có thể tắt việc tự xem này trong phần cài đặt.</p>
       </div>
     </div>
 
@@ -345,14 +345,14 @@ footer a{color:var(--ink-dim)}
       <div class="dlcard" id="card-mac">
         <h3>macOS</h3>
         <p class="meta">Universal · Apple silicon và Intel · macOS 13 trở lên</p>
-        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.11.dmg">Tải .dmg</a>
-        <p class="hint"><bdi dir="ltr">902&nbsp;KB</bdi></p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.12.dmg">Tải .dmg</a>
+        <p class="hint"><bdi dir="ltr">905&nbsp;KB</bdi></p>
       </div>
       <div class="dlcard" id="card-win">
         <h3>Windows</h3>
         <p class="meta">64-bit · Windows 10 và 11</p>
-        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.11-setup.exe">Tải .exe</a>
-        <p class="hint"><bdi dir="ltr">406&nbsp;KB</bdi> · trình cài đặt, không cần quyền quản trị</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.12-setup.exe">Tải .exe</a>
+        <p class="hint"><bdi dir="ltr">408&nbsp;KB</bdi> · trình cài đặt, không cần quyền quản trị</p>
       </div>
     </div>
 
@@ -406,7 +406,7 @@ footer a{color:var(--ink-dim)}
 
 <footer>
   <div class="wrap fl">
-    <span>LiteCap 0.9.11</span>
+    <span>LiteCap 0.9.12</span>
     <span>·</span>
     <span>MIT hoặc Apache-2.0</span>
     <span>·</span>
@@ -431,11 +431,11 @@ footer a{color:var(--ink-dim)}
   if (mac) {
     document.getElementById('card-mac').classList.add('match');
     os.textContent = 'cho macOS';
-    primary.href = '/updates/macos/LiteCap-0.9.11.dmg';
+    primary.href = '/updates/macos/LiteCap-0.9.12.dmg';
   } else if (win) {
     document.getElementById('card-win').classList.add('match');
     os.textContent = 'cho Windows';
-    primary.href = '/updates/windows/LiteCap-0.9.11-setup.exe';
+    primary.href = '/updates/windows/LiteCap-0.9.12-setup.exe';
   }
 })();
 </script>

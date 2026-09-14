@@ -50,7 +50,7 @@ EN = {
     "f8_h": "Out of the way",
     "f8_p": "Start LiteCap when you log in, and hide the status icon if the shortcut is all you want.",
     "f9_h": "Updates itself",
-    "f9_p": "Check for updates from the menu and LiteCap installs the new version and restarts. It never checks on its own.",
+    "f9_p": "LiteCap looks for a new version now and then and says so in the menu when there is one. It installs nothing until you pick it, and you can turn the looking off in Settings.",
 
     "keys_key": "Key",
     "keys_what": "What happens",
