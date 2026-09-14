@@ -1,9 +1,15 @@
 //! Checking for, and validating, a newer release.
 //!
-//! LiteCap is a tool that promised not to talk to the network. It now can, and
-//! only in one place: the user picks "Check for Updates" from the menu. There
-//! is no timer, no launch-time ping and no background thread — an update check
-//! happens because someone asked for one, and never otherwise.
+//! LiteCap is a tool that promised not to talk to the network. It now can, in
+//! one place and for one purpose: asking whether there is a newer version.
+//!
+//! That used to happen only when the user picked "Check for Updates" from the
+//! menu, which meant a fix reached only the people who thought to look for
+//! one. It now also happens on a [`Schedule`] — a few minutes after launch and
+//! about once a day after that, switchable off in the settings. A check is
+//! still a GET of a small signed text file, it still installs nothing by
+//! itself, and it still has no background thread: the event loop wakes up for
+//! it the same way it wakes up to retire a confirmation.
 //!
 //! # What arrives from the network is not trusted
 //!
@@ -23,6 +29,8 @@
 //! The platform layer adds one more check that only it can make: the new
 //! application must be signed by the same certificate as the running one.
 
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
 use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
@@ -33,6 +41,67 @@ pub const FEED_URL: Option<&str> = option_env!("LITECAP_UPDATE_FEED");
 pub const PUBLIC_KEY: Option<&str> = option_env!("LITECAP_UPDATE_PUBLIC_KEY");
 
 /// Whether this build can check for updates at all.
+/// When LiteCap should look at the feed next.
+///
+/// Deliberately not a stored "last checked" timestamp: LiteCap writes nothing
+/// to disk until a setting is changed, and a menu bar app that starts with the
+/// session already gets a fresh launch roughly once a day. So the schedule
+/// lives in memory and resets with the process.
+///
+/// The first check waits a few minutes rather than firing at launch. Logging
+/// in is the busiest moment a machine has, it is exactly when the user is
+/// least interested in an update, and a thousand copies starting at nine
+/// o'clock should not all arrive in the same second -- hence the jitter, which
+/// comes from the clock rather than from a random number generator LiteCap
+/// would otherwise have no use for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Schedule {
+    due: Instant,
+}
+
+/// Long enough to be out of the way of logging in.
+const FIRST_DELAY: Duration = Duration::from_secs(3 * 60);
+/// Spread, added to both the first check and every one after it.
+const SPREAD: Duration = Duration::from_secs(10 * 60);
+/// Daily. A screenshot tool is not worth asking more often than that.
+const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+impl Schedule {
+    /// The schedule a process starts with.
+    pub fn new(now: Instant) -> Schedule {
+        Schedule {
+            due: now + FIRST_DELAY + jitter(SPREAD),
+        }
+    }
+
+    /// Whether a check is due. Cheap enough to ask on every turn of an event
+    /// loop, which is where it is asked from.
+    pub fn due(&self, now: Instant) -> bool {
+        now >= self.due
+    }
+
+    /// When the event loop should next wake up, if it is otherwise idle.
+    pub fn next(&self) -> Instant {
+        self.due
+    }
+
+    /// Called after a check, whatever came of it. A failed check waits just as
+    /// long as a successful one: a machine that is offline should not spend
+    /// the day retrying, and there is nothing time-critical about the answer.
+    pub fn checked(&mut self, now: Instant) {
+        self.due = now + INTERVAL + jitter(SPREAD);
+    }
+}
+
+/// A spread of up to `span`, taken from the clock's sub-second digits.
+fn jitter(span: Duration) -> Duration {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as u64)
+        .unwrap_or(0);
+    Duration::from_millis(nanos % span.as_millis().max(1) as u64)
+}
+
 pub fn is_configured() -> bool {
     FEED_URL.is_some() && PUBLIC_KEY.is_some()
 }
@@ -466,5 +535,48 @@ mod tests {
                 Err(UpdateError::NotConfigured)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+
+    #[test]
+    fn the_first_check_is_not_at_launch() {
+        let now = Instant::now();
+        let schedule = Schedule::new(now);
+        assert!(!schedule.due(now), "a check at launch is a check at the worst moment");
+        assert!(schedule.next() >= now + FIRST_DELAY);
+    }
+
+    #[test]
+    fn the_first_check_is_spread_but_bounded() {
+        let now = Instant::now();
+        let schedule = Schedule::new(now);
+        assert!(schedule.next() <= now + FIRST_DELAY + SPREAD);
+    }
+
+    #[test]
+    fn a_check_falls_due_and_then_waits_a_day() {
+        let now = Instant::now();
+        let mut schedule = Schedule::new(now);
+        let first = schedule.next();
+        assert!(schedule.due(first));
+        schedule.checked(first);
+        assert!(!schedule.due(first), "a check must not fall due twice over");
+        assert!(schedule.next() >= first + INTERVAL);
+        assert!(schedule.next() <= first + INTERVAL + SPREAD);
+    }
+
+    #[test]
+    fn a_failed_check_does_not_retry_in_a_tight_loop() {
+        // `checked` is called whatever the outcome, so this is the same code
+        // path; the test states the intent, which is that being offline must
+        // not turn into a request every turn of the event loop.
+        let now = Instant::now();
+        let mut schedule = Schedule::new(now);
+        schedule.checked(now);
+        assert!(schedule.next() >= now + INTERVAL);
     }
 }

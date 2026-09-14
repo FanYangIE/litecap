@@ -316,7 +316,7 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M17 3.2v3.6h-3.6"/></svg>
           Se met à jour</h3>
-        <p>Lancez la recherche de mises à jour depuis le menu : LiteCap installe la nouvelle version et redémarre. Il ne vérifie jamais de lui-même.</p>
+        <p>LiteCap regarde de temps en temps s'il existe une version plus récente et le signale dans le menu le cas échéant. Il n'installe rien tant que vous ne l'avez pas choisi, et cette vérification se désactive dans les réglages.</p>
       </div>
     </div>
 
@@ -377,7 +377,7 @@ footer a{color:var(--ink-dim)}
       </div>
       <div class="row">
         <dt>Aucune collecte</dt>
-        <dd>Pas de télémétrie, pas d’analytique, pas de rapport de plantage, pas d’identifiant. Une vérification de mise à jour est un GET sur un fichier texte ; elle n’envoie ni version, ni identifiant, ni usage.</dd>
+        <dd>Pas de télémétrie, pas d'analyse, pas de rapport de plantage, pas d'identifiant. Une vérification de mise à jour est un GET sur un petit fichier texte signé ; comme tout client HTTP, elle envoie la version qui interroge, et rien d'autre : rien sur vous ni sur votre usage de LiteCap.</dd>
       </div>
       <div class="row">
         <dt>Aucun historique</dt>

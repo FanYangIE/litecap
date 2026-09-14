@@ -141,11 +141,14 @@ pub enum Event {
     About,
     /// Open the settings window.
     OpenSettings,
-    /// Ask the update feed whether there is a newer version.
-    ///
-    /// The only thing in LiteCap that touches the network, and only ever because
-    /// the user picked it from the menu.
+    /// Ask the update feed whether there is a newer version, because the user
+    /// picked it from the menu. Says so either way, and offers to install.
     CheckForUpdates,
+    /// The same question, asked by the clock rather than by the user.
+    ///
+    /// Answered silently: nothing is shown, nothing is installed, and the only
+    /// visible effect is what the menu item says afterwards.
+    UpdateCheckDue,
     /// Leave.
     Quit,
 }
@@ -288,6 +291,10 @@ pub trait Backend {
     /// writing that into the system's list of installed programs — which is
     /// what the Windows backend did — records the number it was trying to
     /// correct.
+    /// Say in the menu that `version` is available, or take it back with
+    /// `None`. A no-op on a backend with no menu to say it in.
+    fn note_update(&self, _version: Option<&str>) {}
+
     fn install_update(&self, _image: &[u8], _version: &str) -> Result<()> {
         Err(PlatformError::Unsupported("self-update"))
     }

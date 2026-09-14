@@ -72,6 +72,8 @@ thread_local! {
     /// Held for the lifetime of the event loop; dropping it removes the icon.
     static ITEM: RefCell<Option<Retained<NSStatusItem>>> = const { RefCell::new(None) };
     static TARGET: RefCell<Option<Retained<MenuTarget>>> = const { RefCell::new(None) };
+    /// Held so its title can change when a check finds something.
+    static UPDATE_ITEM: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
 }
 
 pub(crate) fn install(mtm: MainThreadMarker, config: &Config) -> Result<()> {
@@ -150,13 +152,14 @@ pub(crate) fn relabel(mtm: MainThreadMarker, config: &Config) {
             sel!(snapSettings:),
             &target,
         );
-        add_item(
+        let update_item = add_item(
             &menu,
             mtm,
             strings.check_updates_label(),
             sel!(snapCheckUpdates:),
             &target,
         );
+        UPDATE_ITEM.with(|u| *u.borrow_mut() = Some(update_item));
         add_item(
             &menu,
             mtm,
@@ -187,7 +190,7 @@ unsafe fn add_item(
     title: &str,
     action: objc2::runtime::Sel,
     target: &MenuTarget,
-) {
+) -> Retained<NSMenuItem> {
     let item = NSMenuItem::initWithTitle_action_keyEquivalent(
         NSMenuItem::alloc(mtm),
         &NSString::from_str(title),
@@ -196,6 +199,7 @@ unsafe fn add_item(
     );
     item.setTarget(Some(target));
     menu.addItem(&item);
+    item
 }
 
 /// The crop-mark glyph, drawn in code and handed to AppKit as a template.
@@ -216,4 +220,22 @@ fn tray_image() -> Option<Retained<NSImage>> {
     );
     image.setTemplate(true);
     Some(image)
+}
+
+/// Say in the menu that a version is waiting, or go back to the plain wording.
+///
+/// The whole of what an automatic check is allowed to do to the screen. No
+/// dialog, no notification, no badge that follows the user around: the menu
+/// item they would have used anyway now says there is a reason to.
+pub(crate) fn set_update_available(version: Option<&str>) {
+    let strings = i18n::current();
+    let title = match version {
+        Some(version) => i18n::fill(strings.update_available, &[version]),
+        None => strings.check_updates_label().to_string(),
+    };
+    UPDATE_ITEM.with(|item| {
+        if let Some(item) = item.borrow().as_ref() {
+            item.setTitle(&NSString::from_str(&title));
+        }
+    });
 }

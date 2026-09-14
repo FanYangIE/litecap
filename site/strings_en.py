@@ -50,7 +50,7 @@ EN = {
     "f8_h": "Out of the way",
     "f8_p": "Start LiteCap when you log in, and hide the status icon if the shortcut is all you want.",
     "f9_h": "Updates itself",
-    "f9_p": "Check for updates from the menu and LiteCap installs the new version and restarts. It never checks on its own.",
+    "f9_p": "LiteCap looks for a new version now and then and says so in the menu when there is one. It installs nothing until you pick it, and you can turn the looking off in Settings.",
 
     "keys_key": "Key",
     "keys_what": "What happens",
@@ -87,7 +87,7 @@ EN = {
     "pv1_t": "No uploads",
     "pv1_d": "Screenshots stay on your machine: nothing is uploaded to a server, nothing is relayed. A local delivery goes straight from your computer to your other device and leaves no copy anywhere.",
     "pv2_t": "No collection",
-    "pv2_d": "No telemetry, no analytics, no crash reporting, no identifier. An update check is a GET of a text file; it reports no version, no identifier and no usage.",
+    "pv2_d": "No telemetry, no analytics, no crash reporting, no identifier. An update check is a GET of a small signed text file; like any HTTP client it sends the version that is asking, and nothing else — nothing about you and nothing about how you use LiteCap.",
     "pv3_t": "No history is kept",
     "pv3_d": "A capture lives in memory long enough to be encoded onto the clipboard, then its buffer is zeroed and freed.",
     "pv4_t": "Nothing written to disk",

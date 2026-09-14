@@ -118,9 +118,12 @@ Options:
   --version        show the version
   --help           show this text
 
-LiteCap does not upload screenshots and collects no data. It reaches the network
-only when you choose Check for Updates, or send a capture to a device on your
-own network.",
+LiteCap does not upload screenshots and collects no data about how you use it.
+It reaches the network to ask whether there is a newer version -- now and then
+on its own, which you can turn off in Settings, and whenever you pick Check for
+Updates -- and when you send a capture to a device on your own network. Asking
+about a version fetches a small signed text file; like any HTTP client it sends
+the version it is asking on behalf of, and nothing else about you.",
         drag = "drag",
         release = "release",
         esc = "Esc",
@@ -281,6 +284,17 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
                 Ok(None) => {}
                 Err(e) => {
                     let _ = backend.report_error(&e);
+                }
+            }
+            Flow::Continue
+        }
+        Event::UpdateCheckDue => {
+            // The setting is read here rather than in the event loop that
+            // raised this, so turning it off in Settings takes effect on the
+            // very next check instead of at the next launch.
+            if settings.borrow().check_for_updates {
+                if let Some(version) = update::quietly(backend) {
+                    backend.note_update(Some(&version));
                 }
             }
             Flow::Continue

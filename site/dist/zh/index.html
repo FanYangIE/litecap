@@ -316,7 +316,7 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M16.8 10a6.8 6.8 0 1 1-2-4.8"/><path d="M17 3.2v3.6h-3.6"/></svg>
           自己升级</h3>
-        <p>在菜单里点检查更新，LiteCap 会装上新版本并重启。它不会自己去查。</p>
+        <p>LiteCap 会不时看看有没有新版本，有就在菜单里说一声。在你点之前它不会装任何东西，这个自动查看也可以在设置里关掉。</p>
       </div>
     </div>
 
@@ -377,7 +377,7 @@ footer a{color:var(--ink-dim)}
       </div>
       <div class="row">
         <dt>不收集</dt>
-        <dd>没有遥测、没有分析、没有崩溃上报、没有标识符。检查更新只是一次 GET 请求，不上报版本、不上报标识、不上报用法。</dd>
+        <dd>没有遥测、没有分析、没有崩溃上报、没有标识符。检查更新就是取一个带签名的小文本文件；和任何 HTTP 客户端一样，它会带上发起请求的版本号，除此之外什么都不发——不涉及你，也不涉及你怎么用 LiteCap。</dd>
       </div>
       <div class="row">
         <dt>不保留历史</dt>

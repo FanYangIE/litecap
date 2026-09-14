@@ -327,6 +327,10 @@ impl Backend for MacBackend {
         result
     }
 
+    fn note_update(&self, version: Option<&str>) {
+        statusitem::set_update_available(version);
+    }
+
     fn copy_image(&self, image: &Bgra8) -> Result<()> {
         clipboard::copy_image(image)
     }
@@ -641,6 +645,9 @@ impl Backend for MacBackend {
 }
 
 fn pump(app: &NSApplication, handler: &mut dyn FnMut(Event) -> Flow) -> Result<()> {
+    // Held here rather than in a thread-local: it belongs to this loop, it
+    // dies with it, and nothing else has any business moving it.
+    let mut schedule = litecap_core::update::Schedule::new(std::time::Instant::now());
     loop {
         // One autorelease pool per event, around the *dispatch only*.
         //
@@ -658,7 +665,14 @@ fn pump(app: &NSApplication, handler: &mut dyn FnMut(Event) -> Flow) -> Result<(
         objc2::rc::autoreleasepool(|_| {
             // Wake up when the confirmation is due to disappear, otherwise
             // sleep until something happens. An idle LiteCap does not poll.
-            let until = match toast::deadline() {
+            // Whichever comes first: retiring the confirmation, or asking the
+            // feed. An idle LiteCap still does not poll -- it sleeps until it
+            // has a reason to wake, and now it has two.
+            let next = match (toast::deadline(), Some(schedule.next())) {
+                (Some(toast), Some(check)) => Some(toast.min(check)),
+                (toast, check) => toast.or(check),
+            };
+            let until = match next {
                 Some(at) => {
                     let seconds = at
                         .saturating_duration_since(std::time::Instant::now())
@@ -684,6 +698,17 @@ fn pump(app: &NSApplication, handler: &mut dyn FnMut(Event) -> Flow) -> Result<(
             }
             toast::tick();
         });
+
+        // Queued rather than run here: the check blocks for as long as the
+        // network takes, and everything in this file that blocks runs from the
+        // handler loop below instead of from inside a pool that AppKit may
+        // have opened. The overlay's own loop is not this one, so a capture in
+        // progress is left alone -- the event waits for it to end.
+        let now = std::time::Instant::now();
+        if schedule.due(now) && !OVERLAY_ACTIVE.with(|f| f.get()) {
+            schedule.checked(now);
+            push_event(Event::UpdateCheckDue);
+        }
 
         // Handlers run here, outside any AppKit callback and outside the pool
         // above, because a capture re-enters this whole machinery.

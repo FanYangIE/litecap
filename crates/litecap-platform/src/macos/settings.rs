@@ -55,6 +55,7 @@ struct SettingsState {
     transfer: Retained<NSButton>,
     launch: Retained<NSButton>,
     tray: Retained<NSButton>,
+    updates: Retained<NSButton>,
     done: Retained<NSButton>,
 }
 
@@ -191,6 +192,14 @@ define_class!(
             });
         }
 
+        #[unsafe(method(snapUpdates:))]
+        fn updates_changed(&self, _sender: Option<&AnyObject>) {
+            with_state(|state| {
+                state.config.check_for_updates =
+                    state.updates.state() == NSControlStateValueOn;
+            });
+        }
+
         #[unsafe(method(snapTray:))]
         fn tray_changed(&self, _sender: Option<&AnyObject>) {
             with_state(|state| {
@@ -323,6 +332,7 @@ fn layout() {
         let transfer = natural(&state.transfer);
         let launch = natural(&state.launch);
         let tray = natural(&state.tray);
+        let updates = natural(&state.updates);
         let done = natural(&state.done);
         let done_width = done.width.max(90.0);
 
@@ -331,6 +341,7 @@ fn layout() {
             .max(MARGIN * 2.0 + transfer.width)
             .max(MARGIN * 2.0 + launch.width)
             .max(MARGIN * 2.0 + tray.width)
+            .max(MARGIN * 2.0 + updates.width)
             .max(MARGIN * 2.0 + done_width)
             .ceil();
 
@@ -341,7 +352,8 @@ fn layout() {
         let transfer_top = confirm_top + confirmation.height + 6.0;
         let launch_top = transfer_top + transfer.height + 6.0;
         let tray_top = launch_top + launch.height + 6.0;
-        let status_top = tray_top + tray.height + 10.0;
+        let updates_top = tray_top + tray.height + 6.0;
+        let status_top = updates_top + updates.height + 10.0;
         let done_top = status_top + 34.0 + 8.0;
         let height = (done_top + 28.0 + 18.0).ceil();
 
@@ -399,6 +411,13 @@ fn layout() {
             tray_top,
             width - MARGIN * 2.0,
             tray.height,
+        );
+        place(
+            &state.updates,
+            MARGIN,
+            updates_top,
+            width - MARGIN * 2.0,
+            updates.height,
         );
         place(
             &state.status,
@@ -470,6 +489,9 @@ fn relabel() {
         state
             .tray
             .setTitle(&NSString::from_str(strings.settings_tray_icon));
+        state
+            .updates
+            .setTitle(&NSString::from_str(strings.settings_check_updates));
         state
             .done
             .setTitle(&NSString::from_str(strings.settings_done));
@@ -642,6 +664,21 @@ pub(crate) fn show(mtm: MainThreadMarker, current: &Config) -> Option<Config> {
     });
     content.addSubview(&tray);
 
+    let updates = unsafe {
+        NSButton::checkboxWithTitle_target_action(
+            &NSString::from_str(strings.settings_check_updates),
+            Some(&target),
+            Some(sel!(snapUpdates:)),
+            mtm,
+        )
+    };
+    updates.setState(if current.check_for_updates {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    });
+    content.addSubview(&updates);
+
     // A line for "that one is taken" and friends, under everything.
     let status = NSTextField::labelWithString(&NSString::from_str(""), mtm);
     // A label is single-line by default, and the guidance lines are long
@@ -678,6 +715,7 @@ pub(crate) fn show(mtm: MainThreadMarker, current: &Config) -> Option<Config> {
             transfer: transfer.clone(),
             launch: launch.clone(),
             tray: tray.clone(),
+            updates: updates.clone(),
             done: done.clone(),
         })
     });

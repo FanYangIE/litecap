@@ -61,11 +61,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon,
     DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics,
     LoadCursorW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    RegisterWindowMessageW, SetForegroundWindow, TrackPopupMenu, TranslateMessage, HICON,
+    KillTimer, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu,
+    TranslateMessage, HICON,
     ICONINFO, SW_SHOWNORMAL,
     IDC_ARROW, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MF_SEPARATOR, MF_STRING, MSG,
     SM_CXSMICON, SM_CYSMICON, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND,
-    WM_DESTROY, WM_HOTKEY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSEXW, WS_OVERLAPPED,
+    WM_DESTROY, WM_HOTKEY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW,
+    WS_OVERLAPPED,
 };
 
 use litecap_core::frame::Frame;
@@ -103,6 +105,12 @@ thread_local! {
     static HOST: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     /// True while the overlay owns the screen; hotkey presses are ignored then.
     static OVERLAY_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    /// The version an automatic check found, if one has. Read when the tray
+    /// menu is built, which on Windows happens fresh on every click.
+    static UPDATE_AVAILABLE: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// When to ask the feed next. `None` on a build with no feed compiled in.
+    static UPDATE_SCHEDULE: RefCell<Option<litecap_core::update::Schedule>> =
+        const { RefCell::new(None) };
     /// `TaskbarCreated`, broadcast when Explorer restarts.
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     /// Tooltip text, kept so the icon can be re-added after an Explorer restart.
@@ -302,6 +310,10 @@ impl Backend for WindowsBackend {
         pin::show(image, at)
     }
 
+    fn note_update(&self, version: Option<&str>) {
+        UPDATE_AVAILABLE.with(|u| *u.borrow_mut() = version.map(str::to_string));
+    }
+
     fn copy_image(&self, image: &Bgra8) -> Result<()> {
         clipboard::copy_image(image)
     }
@@ -458,6 +470,14 @@ impl Backend for WindowsBackend {
     ) -> Result<()> {
         let hwnd = create_host_window()?;
         HOST.with(|h| h.set(hwnd));
+        if litecap_core::update::is_configured() {
+            UPDATE_SCHEDULE.with(|s| {
+                *s.borrow_mut() = Some(litecap_core::update::Schedule::new(
+                    std::time::Instant::now(),
+                ))
+            });
+            arm_update_timer(hwnd, None);
+        }
         TASKBAR_CREATED
             .with(|m| m.set(unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) }));
         SHOW_SETTINGS.with(|m| {
@@ -503,6 +523,33 @@ impl Backend for WindowsBackend {
 
 fn host_hwnd() -> HWND {
     HOST.with(|h| h.get())
+}
+
+/// Timer id for the update check. Its own id so nothing else can cancel it.
+const UPDATE_TIMER: u32 = 1;
+
+/// Wake this window when the next check is due.
+///
+/// `override_ms` is for the one case that is not the schedule: a check that
+/// came round while the overlay was up, which is put off rather than skipped.
+/// The timer is re-armed each time rather than left repeating, so an idle
+/// LiteCap sleeps until there is a reason to wake rather than ticking.
+fn arm_update_timer(hwnd: HWND, override_ms: Option<u32>) {
+    let ms = override_ms.or_else(|| {
+        UPDATE_SCHEDULE.with(|s| {
+            s.borrow().as_ref().map(|schedule| {
+                let left = schedule
+                    .next()
+                    .saturating_duration_since(std::time::Instant::now());
+                left.as_millis().clamp(1, u32::MAX as u128) as u32
+            })
+        })
+    });
+    let Some(ms) = ms else { return };
+    unsafe {
+        KillTimer(hwnd, UPDATE_TIMER as usize);
+        SetTimer(hwnd, UPDATE_TIMER as usize, ms, None);
+    }
 }
 
 fn pump_messages(handler: &mut dyn FnMut(Event) -> Flow) -> Result<()> {
@@ -762,12 +809,11 @@ fn show_tray_menu(hwnd: HWND) {
         );
         // Shown even when no feed is compiled in: picking it then says so,
         // which is more use than an item that quietly is not there.
-        AppendMenuW(
-            menu,
-            MF_STRING,
-            MENU_CHECK_UPDATES,
-            wide(strings.check_updates_label()).as_ptr(),
-        );
+        let updates_label = UPDATE_AVAILABLE.with(|u| match u.borrow().as_deref() {
+            Some(version) => i18n::fill(strings.update_available, &[version]),
+            None => strings.check_updates_label().to_string(),
+        });
+        AppendMenuW(menu, MF_STRING, MENU_CHECK_UPDATES, wide(&updates_label).as_ptr());
         AppendMenuW(
             menu,
             MF_STRING,
@@ -860,6 +906,22 @@ unsafe extern "system" fn host_wndproc(
         WM_HOTKEY => {
             if !OVERLAY_ACTIVE.with(|f| f.get()) {
                 push(Event::Capture);
+            }
+            0
+        }
+        WM_TIMER if wparam == UPDATE_TIMER as usize => {
+            // A capture on screen owns the machine; the check can wait for it.
+            if OVERLAY_ACTIVE.with(|f| f.get()) {
+                arm_update_timer(hwnd, Some(60_000));
+            } else {
+                let now = std::time::Instant::now();
+                UPDATE_SCHEDULE.with(|s| {
+                    if let Some(schedule) = s.borrow_mut().as_mut() {
+                        schedule.checked(now);
+                    }
+                });
+                push(Event::UpdateCheckDue);
+                arm_update_timer(hwnd, None);
             }
             0
         }

@@ -88,7 +88,10 @@ pub(crate) fn fetch(url: &str) -> Result<Vec<u8>> {
 
     let session = Handle(unsafe {
         WinHttpOpen(
-            wide("LiteCap").as_ptr(),
+            // The version belongs here: it is what the macOS side already
+            // sends by default, and a feed request that does not say which
+            // version is asking cannot be answered any better than blindly.
+            wide(&format!("LiteCap/{}", litecap_core::VERSION)).as_ptr(),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             std::ptr::null(),
             std::ptr::null(),

@@ -53,6 +53,7 @@ const ID_CONFIRM: usize = 0x2004;
 const ID_TRANSFER: usize = 0x2005;
 const ID_LAUNCH: usize = 0x2006;
 const ID_TRAY: usize = 0x2007;
+const ID_UPDATES: usize = 0x2009;
 const ID_DONE: usize = 0x2008;
 
 // Messages and styles the windows-sys surface does not export where expected.
@@ -87,6 +88,7 @@ struct SettingsState {
     transfer: HWND,
     launch: HWND,
     tray: HWND,
+    updates: HWND,
     status: HWND,
     row_labels: Vec<HWND>,
     done_button: HWND,
@@ -257,7 +259,17 @@ pub(crate) fn show(current: &Config) -> Option<Config> {
         check_width,
         22,
     );
-    let status = make("STATIC", "", 0, 0, MARGIN, checks_top + 110, check_width, 52);
+    let updates = make(
+        "BUTTON",
+        strings.settings_check_updates,
+        BS_AUTOCHECKBOX | WS_TABSTOP,
+        ID_UPDATES,
+        MARGIN,
+        checks_top + 104,
+        check_width,
+        22,
+    );
+    let status = make("STATIC", "", 0, 0, MARGIN, checks_top + 136, check_width, 52);
     let done_width = 96;
     let done = make(
         "BUTTON",
@@ -316,6 +328,12 @@ pub(crate) fn show(current: &Config) -> Option<Config> {
         SendMessageW(confirm, BM_SETCHECK, current.show_confirmation as WPARAM, 0);
         SendMessageW(transfer, BM_SETCHECK, current.transfer_enabled as WPARAM, 0);
         SendMessageW(tray, BM_SETCHECK, current.show_tray_icon as WPARAM, 0);
+        SendMessageW(
+            updates,
+            BM_SETCHECK,
+            current.check_for_updates as WPARAM,
+            0,
+        );
         // The system is the authority on the startup entry, not our config:
         // the user can switch it off in Task Manager behind our back.
         let launch_state = loginitem::state();
@@ -350,6 +368,7 @@ pub(crate) fn show(current: &Config) -> Option<Config> {
             transfer,
             launch,
             tray,
+            updates,
             status,
             row_labels,
             done_button: done,
@@ -360,7 +379,7 @@ pub(crate) fn show(current: &Config) -> Option<Config> {
 
     // Size to the content, then centre.
     let width = field_x + field_width + MARGIN;
-    let height = checks_top + 168 + 30 + MARGIN;
+    let height = checks_top + 194 + 30 + MARGIN;
     unsafe {
         let frame_w = width + 16;
         let frame_h = height + 40;
@@ -656,6 +675,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         set_status("");
                     }
                 }
+                (ID_UPDATES, BN_CLICKED) => with_state(|state| {
+                    state.config.check_for_updates =
+                        SendMessageW(state.updates, BM_GETCHECK, 0, 0) == 1;
+                }),
                 (ID_TRAY, BN_CLICKED) => {
                     let shown = with_state(|state| {
                         let shown = SendMessageW(state.tray, BM_GETCHECK, 0, 0) == 1;
@@ -697,6 +720,7 @@ fn relabel(_hwnd: HWND) {
         SetWindowTextW(state.transfer, wide(strings.settings_transfer).as_ptr());
         SetWindowTextW(state.launch, wide(strings.settings_launch_at_login).as_ptr());
         SetWindowTextW(state.tray, wide(strings.settings_tray_icon).as_ptr());
+        SetWindowTextW(state.updates, wide(strings.settings_check_updates).as_ptr());
         SetWindowTextW(state.done_button, wide(strings.settings_done).as_ptr());
         SetWindowTextW(state.hotkey_button, wide(&state.config.capture_hotkey.label()).as_ptr());
 

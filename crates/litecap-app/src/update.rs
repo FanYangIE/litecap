@@ -1,8 +1,13 @@
 //! The one place LiteCap uses the network.
 //!
-//! Reached only from the menu's "Check for Updates", never from a timer and
-//! never at launch. Everything that arrives is treated as hostile until the
-//! signature check in [`litecap_core::update`] says otherwise.
+//! Two ways in. [`check_and_offer`] is the menu item: it says what it is
+//! doing, reports the answer either way, and offers to install. [`quietly`] is
+//! the one the clock asks, and it is silent in every direction -- no toast, no
+//! dialog, no error box, nothing installed. All it can do is change what the
+//! menu item says.
+//!
+//! Everything that arrives is treated as hostile until the signature check in
+//! [`litecap_core::update`] says otherwise, on both paths.
 
 use litecap_core::i18n;
 use litecap_core::update::{self, Manifest};
@@ -42,6 +47,26 @@ pub fn check_and_offer(backend: &dyn Backend) -> bool {
             false
         }
     }
+}
+
+/// Ask the feed, tell nobody, and report a newer version if there is one.
+///
+/// Every failure is swallowed on purpose. This runs without the user having
+/// asked for anything, so there is no error here worth interrupting them for:
+/// a laptop that is offline, a feed that is briefly unreachable, a signature
+/// that does not check out -- all of them mean the same thing today, which is
+/// that the menu item keeps saying what it said before. The next check comes
+/// round in a day.
+pub fn quietly(backend: &dyn Backend) -> Option<String> {
+    let feed = update::FEED_URL?;
+    if !update::is_configured() {
+        return None;
+    }
+    let manifest_bytes = backend.fetch(feed).ok()?;
+    let signature = backend.fetch(&update::signature_url(feed)).ok()?;
+    let signature = String::from_utf8(signature).ok()?;
+    let manifest = update::read_manifest(&manifest_bytes, signature.trim()).ok()?;
+    update::is_newer(&manifest).then(|| manifest.version.to_string())
 }
 
 enum Outcome {

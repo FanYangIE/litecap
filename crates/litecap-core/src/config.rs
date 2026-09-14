@@ -43,6 +43,15 @@ pub struct Config {
     /// keep a way back: starting LiteCap again opens Settings instead of
     /// doing nothing, which is the only route to un-hiding the icon.
     pub show_tray_icon: bool,
+    /// Whether LiteCap looks for a new version on its own.
+    ///
+    /// On by default, because an update nobody is told about is an update
+    /// nobody installs: before this existed, a fix reached only the users who
+    /// happened to open the menu and pick "Check for Updates". Checking is
+    /// still nothing but a GET of a small signed text file, it never installs
+    /// anything by itself -- it only changes what the menu item says -- and
+    /// turning it off here restores the old behaviour exactly.
+    pub check_for_updates: bool,
 }
 
 impl Default for Config {
@@ -54,6 +63,7 @@ impl Default for Config {
             language: None,
             transfer_enabled: false,
             show_tray_icon: true,
+            check_for_updates: true,
         }
     }
 }
@@ -122,6 +132,13 @@ impl Config {
                         message: format!("transfer_enabled: expected true/false, got `{value}`"),
                     }),
                 },
+                "check_for_updates" => match parse_bool(value) {
+                    Some(v) => config.check_for_updates = v,
+                    None => warnings.push(ConfigWarning {
+                        line: line_no,
+                        message: format!("check_for_updates: expected true/false, got `{value}`"),
+                    }),
+                },
                 "show_tray_icon" => match parse_bool(value) {
                     Some(v) => config.show_tray_icon = v,
                     None => warnings.push(ConfigWarning {
@@ -179,7 +196,12 @@ impl Config {
              \n\
              # Show the status icon. With it hidden the capture hotkey is the\n\
              # only way in; starting LiteCap again opens Settings.\n\
-             show_tray_icon = {}\n",
+             show_tray_icon = {}\n\
+             \n\
+             # Look for a new version now and then, and say so in the menu when\n\
+             # there is one. It never installs anything on its own. Turn this\n\
+             # off and LiteCap only ever checks when you ask it to.\n\
+             check_for_updates = {}\n",
             self.capture_hotkey,
             self.overlay_dim_percent,
             self.show_confirmation,
@@ -189,6 +211,7 @@ impl Config {
             },
             self.transfer_enabled,
             self.show_tray_icon,
+            self.check_for_updates,
         )
     }
 }
@@ -368,6 +391,7 @@ mod tests {
             language: Some(Language::Japanese),
             transfer_enabled: true,
             show_tray_icon: false,
+            check_for_updates: false,
         };
         let (round, warnings) = Config::parse(&c.to_annotated_toml());
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -387,6 +411,15 @@ mod tests {
     /// hide it must never come up with no way in.
     #[test]
     fn the_status_icon_is_shown_unless_asked_otherwise() {
+        assert!(Config::default().check_for_updates);
+        assert!(!Config::parse("check_for_updates = false").0.check_for_updates);
+        let (c, warnings) = Config::parse("check_for_updates = sometimes");
+        assert!(
+            c.check_for_updates,
+            "a bad value must leave update checking on, not silently off"
+        );
+        assert_eq!(warnings.len(), 1);
+
         assert!(Config::default().show_tray_icon);
         assert!(!Config::parse("show_tray_icon = false").0.show_tray_icon);
         let (c, warnings) = Config::parse("show_tray_icon = perhaps");
