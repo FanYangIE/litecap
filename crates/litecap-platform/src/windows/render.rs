@@ -36,6 +36,18 @@ const TOOLBAR_FG: Rgba = Rgba::rgb(0xE8, 0xE8, 0xE8);
 const TOOLBAR_ACTIVE: Rgba = Rgba::rgb(0x1E, 0x88, 0xE5);
 const TOOLBAR_DISABLED: Rgba = Rgba::rgb(0x6A, 0x6A, 0x6A);
 
+/// The toolbar's own surface, and the ink on it. Light, and matching the
+/// macOS panel: the badges, the tooltip and the magnifier stay dark plates
+/// read against the dimmed screen, but the toolbar is a panel the eye returns
+/// to, and the two platforms are not allowed to disagree about how it looks.
+const PANEL_BG: Rgba = Rgba::rgb(0xF4, 0xF4, 0xF7);
+const PANEL_FG: Rgba = Rgba::rgb(0x2A, 0x2A, 0x2E);
+const PANEL_DISABLED: Rgba = Rgba::rgb(0xAF, 0xAF, 0xB6);
+const PANEL_LINE: Rgba = Rgba::rgb(0x8E, 0x8E, 0x96);
+/// The tick next to Copy: the dark toolbar's bright green would disappear
+/// against a pale panel.
+const PANEL_DONE: Rgba = Rgba::rgb(0x2E, 0x9E, 0x4A);
+
 /// Turns desktop units into client pixels for one overlay window.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Origin {
@@ -214,7 +226,7 @@ pub(crate) fn draw_toolbar(
     let ox = origin.x(at.x as f64);
     let oy = origin.y(at.y as f64);
     let panel = |rect: RectF| {
-        if let Some(brush) = Brush::new(TOOLBAR_BG) {
+        if let Some(brush) = Brush::new(PANEL_BG) {
             canvas.fill_rect(
                 &brush,
                 ox + rect.x as f32,
@@ -229,7 +241,7 @@ pub(crate) fn draw_toolbar(
         panel(options);
     }
 
-    if let Some(pen) = Pen::new(TOOLBAR_DISABLED, 1.0) {
+    if let Some(pen) = Pen::new(PANEL_LINE, 1.0) {
         for separator in &layout.separators {
             canvas.line(
                 &pen,
@@ -287,21 +299,23 @@ fn draw_button(canvas: &Canvas, rect: RectF, item: Item, editor: &Editor) {
                 canvas.fill_ellipse(&brush, x, y, w, h);
             }
         }
-        Item::Weight(index) => draw_weight(canvas, rect, index, editor),
-        _ => draw_icon(canvas, rect, item, editor),
+        Item::Weight(index) => draw_weight(canvas, rect, index, active, editor),
+        _ => draw_icon(canvas, rect, item, active, editor),
     }
 }
 
 /// A weight button shows what the weight *means* for the tool in hand: a dot
 /// for a stroke, a block for the mosaic, a letter for text.
-fn draw_weight(canvas: &Canvas, rect: RectF, index: usize, editor: &Editor) {
+fn draw_weight(canvas: &Canvas, rect: RectF, index: usize, active: bool, editor: &Editor) {
     let meaning = editor
         .tool
         .map(weight_meaning)
         .unwrap_or(WeightMeaning::Stroke);
     let (cx, cy) = rect.centre();
     let scale = 0.4 + 0.3 * index as f64;
-    let Some(brush) = Brush::new(TOOLBAR_FG) else {
+    // On the blue chip of a chosen button the panel's dark ink would be
+    // unreadable, so the glyph flips to white there.
+    let Some(brush) = Brush::new(if active { HANDLE_FILL } else { PANEL_FG }) else {
         return;
     };
     match meaning {
@@ -324,12 +338,13 @@ fn draw_weight(canvas: &Canvas, rect: RectF, index: usize, editor: &Editor) {
 }
 
 /// The vector icons, drawn from the same paths macOS uses.
-fn draw_icon(canvas: &Canvas, rect: RectF, item: Item, _editor: &Editor) {
+fn draw_icon(canvas: &Canvas, rect: RectF, item: Item, active: bool, _editor: &Editor) {
     let paths = icon::toolbar_icon(item);
     let colour = match item {
-        Item::Undo if !_editor.doc.can_undo() => TOOLBAR_DISABLED,
-        Item::Copy => Rgba::rgb(0x5C, 0xD6, 0x5C),
-        _ => TOOLBAR_FG,
+        Item::Undo if !_editor.doc.can_undo() => PANEL_DISABLED,
+        _ if active => HANDLE_FILL,
+        Item::Copy => PANEL_DONE,
+        _ => PANEL_FG,
     };
     let (Some(pen), Some(brush)) = (
         Pen::new(colour, (rect.width * 0.075).max(1.4) as f32),

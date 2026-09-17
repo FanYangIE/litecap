@@ -86,13 +86,24 @@ pub struct Separator {
     pub height: f64,
 }
 
-const SEPARATOR_GAP: f64 = 11.0;
-const PADDING: f64 = 7.0;
-const BUTTON: f64 = 27.0;
-const COLOR_BUTTON: f64 = 22.0;
-const GAP: f64 = 2.0;
+/// One rhythm for the whole toolbar: the space around the outside, between
+/// two neighbouring buttons, and between the two rows is the same number, so
+/// nothing reads as accidentally crowded or accidentally loose.
+const GAP: f64 = 7.0;
+const PADDING: f64 = GAP + 1.0;
 /// Vertical space between the tool row and the options row.
-const ROW_GAP: f64 = 6.0;
+const ROW_GAP: f64 = GAP;
+/// A group break is one ordinary gap on each side of the hairline, so the
+/// divider costs the same rhythm the buttons do.
+const SEPARATOR_GAP: f64 = GAP * 2.0 + 2.0;
+/// How far the hairline stops short of the panel's top and bottom.
+const SEPARATOR_INSET: f64 = PADDING + 4.0;
+
+const BUTTON: f64 = 32.0;
+/// Slightly smaller than a tool button: the swatch is a disc rather than an
+/// icon, and eight of them at full width would make the options row wider
+/// than the row it hangs under.
+const COLOR_BUTTON: f64 = 28.0;
 
 /// A laid-out button.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,16 +152,16 @@ pub fn layout(active: Option<Tool>, send: bool) -> Layout {
     x += SEPARATOR_GAP - GAP;
     separators.push(Separator {
         x: x - SEPARATOR_GAP / 2.0,
-        y: 8.0,
-        height: row_height - 16.0,
+        y: SEPARATOR_INSET,
+        height: row_height - SEPARATOR_INSET * 2.0,
     });
     place_in_row(&mut x, Item::Undo, BUTTON, 0.0);
 
     x += SEPARATOR_GAP - GAP;
     separators.push(Separator {
         x: x - SEPARATOR_GAP / 2.0,
-        y: 8.0,
-        height: row_height - 16.0,
+        y: SEPARATOR_INSET,
+        height: row_height - SEPARATOR_INSET * 2.0,
     });
     place_in_row(&mut x, Item::Pin, BUTTON, 0.0);
     if send {
@@ -174,8 +185,8 @@ pub fn layout(active: Option<Tool>, send: bool) -> Layout {
             x += SEPARATOR_GAP - GAP;
             separators.push(Separator {
                 x: x - SEPARATOR_GAP / 2.0,
-                y: top + 8.0,
-                height: row_height - 16.0,
+                y: top + SEPARATOR_INSET,
+                height: row_height - SEPARATOR_INSET * 2.0,
             });
         }
         for index in 0..WEIGHTS.len() {
@@ -518,6 +529,65 @@ mod tests {
                         || a.rect.y + a.rect.height <= b.rect.y
                         || b.rect.y + b.rect.height <= a.rect.y;
                     assert!(apart, "{:?} and {:?} overlap ({active:?})", a.item, b.item);
+                }
+            }
+        }
+    }
+
+    /// The toolbar is meant to read as an even strip: every gap between two
+    /// neighbouring buttons is the same, a group break is the same again plus
+    /// its hairline, and the space left of the first button matches the space
+    /// right of the last. A stray number anywhere in `layout` shows up here.
+    #[test]
+    fn the_spacing_is_even_across_every_row() {
+        for active in [None, Some(Tool::Rect), Some(Tool::Mosaic), Some(Tool::Text)] {
+            for send in [false, true] {
+                let layout = layout(active, send);
+                let mut rows: Vec<Vec<&Button>> = Vec::new();
+                for button in &layout.buttons {
+                    match rows.iter_mut().find(|r| r[0].rect.y == button.rect.y) {
+                        Some(row) => row.push(button),
+                        None => rows.push(vec![button]),
+                    }
+                }
+
+                for row in &rows {
+                    for pair in row.windows(2) {
+                        let gap = pair[1].rect.x - (pair[0].rect.x + pair[0].rect.width);
+                        // Both rows can hold a divider, so a divider only
+                        // counts when it is in this row's band.
+                        let divided = layout.separators.iter().any(|s| {
+                            s.x > pair[0].rect.x
+                                && s.x < pair[1].rect.x
+                                && s.y >= pair[0].rect.y
+                                && s.y < pair[0].rect.y + pair[0].rect.height
+                        });
+                        let want = if divided { SEPARATOR_GAP } else { GAP };
+                        assert!(
+                            (gap - want).abs() < 0.001,
+                            "{:?} to {:?} is {gap}, not {want} ({active:?}, send {send})",
+                            pair[0].item,
+                            pair[1].item
+                        );
+                    }
+
+                    let panel = if row[0].rect.y < layout.tools_panel.height {
+                        layout.tools_panel
+                    } else {
+                        layout.options_panel.expect("a second row needs its panel")
+                    };
+                    let first = row[0].rect;
+                    let last = row[row.len() - 1].rect;
+                    assert!((first.x - panel.x - PADDING).abs() < 0.001);
+                    assert!(
+                        (panel.x + panel.width - (last.x + last.width) - PADDING).abs() < 0.001,
+                        "the row does not end where it began ({active:?})"
+                    );
+                    assert!((first.y - panel.y - PADDING).abs() < 0.001);
+                    assert!(
+                        (panel.y + panel.height - (first.y + first.height) - PADDING).abs() < 0.001,
+                        "a button is not centred in its row ({active:?})"
+                    );
                 }
             }
         }

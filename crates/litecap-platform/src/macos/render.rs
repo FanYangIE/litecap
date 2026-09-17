@@ -90,6 +90,30 @@ const TOOLBAR_FG: Rgba = Rgba::rgb(0xE8, 0xE8, 0xEA);
 const TOOLBAR_ACTIVE: Rgba = Rgba::rgb(0x3A, 0x7A, 0xF0);
 const TOOLBAR_DIM: Rgba = Rgba::rgb(0x6E, 0x6E, 0x74);
 
+/// The toolbar's own surface, and the ink on it.
+///
+/// Light where the badges, tooltip and magnifier stay dark: those are
+/// momentary labels read against the dimmed screen, while the toolbar is a
+/// panel the eye keeps coming back to, and a pale panel is the easier of the
+/// two to sit in front of. The dark tooltip then reads as a label *about* the
+/// toolbar rather than as more of it.
+const PANEL_BG: Rgba = Rgba::rgb(0xF4, 0xF4, 0xF7);
+const PANEL_FG: Rgba = Rgba::rgb(0x2A, 0x2A, 0x2E);
+/// A disabled glyph: still legible as a shape, plainly not pressable.
+const PANEL_DIM: Rgba = Rgba::rgb(0xAF, 0xAF, 0xB6);
+/// The group dividers, and the hairline that keeps a pale panel from melting
+/// into a pale screenshot behind it.
+const PANEL_LINE: Rgba = Rgba::rgb(0x8E, 0x8E, 0x96);
+
+/// Corner radii and the icon's breathing room, in desktop units. The button's
+/// radius is roughly the panel's, scaled down: a selected button then looks
+/// like a smaller version of the plate it sits on rather than a pill.
+const PANEL_RADIUS: f64 = 10.0;
+const BUTTON_RADIUS: f64 = 7.0;
+/// Inset from the button's edge to the icon. A quarter of the button, so the
+/// icons kept their proportions when the buttons grew.
+const BUTTON_PAD: f64 = 8.0;
+
 // --- primitives -------------------------------------------------------------
 
 pub(crate) fn rect(r: Rect) -> CGRect {
@@ -550,15 +574,13 @@ pub(crate) fn draw_toolbar(ctx: &CGContext, layout: &Layout, origin: Rect, edito
     CGContext::save_g_state(Some(ctx));
     CGContext::translate_ctm(Some(ctx), origin.x as f64, origin.y as f64);
 
-    set_fill(ctx, TOOLBAR_BG, 0.96);
-    fill_rounded(ctx, layout.tools_panel, 8.0);
+    draw_panel(ctx, layout.tools_panel);
     if let Some(panel) = layout.options_panel {
-        set_fill(ctx, TOOLBAR_BG, 0.96);
-        fill_rounded(ctx, panel, 8.0);
+        draw_panel(ctx, panel);
     }
 
     for separator in &layout.separators {
-        set_stroke(ctx, TOOLBAR_DIM, 0.5);
+        set_stroke(ctx, PANEL_LINE, 0.4);
         CGContext::set_line_width(Some(ctx), 1.0);
         CGContext::begin_path(Some(ctx));
         CGContext::move_to_point(Some(ctx), separator.x, separator.y);
@@ -571,6 +593,16 @@ pub(crate) fn draw_toolbar(ctx: &CGContext, layout: &Layout, origin: Rect, edito
     }
 
     CGContext::restore_g_state(Some(ctx));
+}
+
+/// One rounded panel: a near-opaque pale fill, plus a hairline so its edge
+/// survives over a light screenshot.
+fn draw_panel(ctx: &CGContext, panel: RectF) {
+    set_fill(ctx, PANEL_BG, 0.97);
+    fill_rounded(ctx, panel, PANEL_RADIUS);
+    set_stroke(ctx, PANEL_LINE, 0.35);
+    CGContext::set_line_width(Some(ctx), 1.0);
+    stroke_rounded(ctx, panel.inset(0.5), PANEL_RADIUS - 0.5);
 }
 
 fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
@@ -589,37 +621,41 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
     };
 
     if selected && !matches!(button.item, Item::Color(_)) {
-        set_fill(ctx, TOOLBAR_ACTIVE, 0.9);
-        fill_rounded(ctx, r, 5.0);
+        set_fill(ctx, TOOLBAR_ACTIVE, 0.92);
+        fill_rounded(ctx, r, BUTTON_RADIUS);
     }
 
     let ink = if !enabled {
-        TOOLBAR_DIM
+        PANEL_DIM
     } else if selected {
         HANDLE_FILL
     } else if matches!(button.item, Item::Copy) {
         BORDER
     } else {
-        TOOLBAR_FG
+        PANEL_FG
     };
 
-    let inner = r.inset(7.0);
+    let inner = r.inset(BUTTON_PAD);
     match button.item {
         // The value *is* the icon for these two.
         Item::Color(index) => {
             let (cx, cy) = r.centre();
             let colour = litecap_core::annotate::PALETTE[index];
+            let disc = RectF::new(cx - 7.0, cy - 7.0, 14.0, 14.0);
             set_fill(ctx, colour, 1.0);
-            CGContext::fill_ellipse_in_rect(
-                Some(ctx),
-                rectf(RectF::new(cx - 6.0, cy - 6.0, 12.0, 12.0)),
-            );
+            CGContext::fill_ellipse_in_rect(Some(ctx), rectf(disc));
+            // Every swatch is ringed, not just the pale ones: without it the
+            // white swatch would be an invisible hole in a pale panel, and
+            // ringing only that one would make it look like the chosen one.
+            set_stroke(ctx, PANEL_LINE, 0.55);
+            CGContext::set_line_width(Some(ctx), 1.0);
+            CGContext::stroke_ellipse_in_rect(Some(ctx), rectf(disc.inset(0.5)));
             if selected {
-                set_stroke(ctx, TOOLBAR_FG, 1.0);
+                set_stroke(ctx, PANEL_FG, 1.0);
                 CGContext::set_line_width(Some(ctx), 1.6);
                 CGContext::stroke_ellipse_in_rect(
                     Some(ctx),
-                    rectf(RectF::new(cx - 9.5, cy - 9.5, 19.0, 19.0)),
+                    rectf(RectF::new(cx - 11.0, cy - 11.0, 22.0, 22.0)),
                 );
             }
         }
@@ -629,10 +665,10 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
             set_fill(ctx, ink, 1.0);
             match editor.tool.map(weight_meaning) {
                 Some(WeightMeaning::Text) => {
-                    draw_glyph(ctx, "A", cx, cy, 11.0 + index as f64 * 4.0, ink)
+                    draw_glyph(ctx, "A", cx, cy, 12.0 + index as f64 * 5.0, ink)
                 }
                 Some(WeightMeaning::Mosaic) => {
-                    let cell = 3.0 + index as f64 * 2.0;
+                    let cell = 3.5 + index as f64 * 2.5;
                     let side = cell * 2.0;
                     for row in 0..2 {
                         for col in 0..2 {
@@ -651,7 +687,7 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
                     }
                 }
                 _ => {
-                    let radius = 2.5 + index as f64 * 2.0;
+                    let radius = 3.0 + index as f64 * 2.5;
                     CGContext::fill_ellipse_in_rect(
                         Some(ctx),
                         rectf(RectF::new(
@@ -676,7 +712,7 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
 fn draw_icon(ctx: &CGContext, paths: &[icon::Path], area: RectF, ink: Rgba) {
     set_stroke(ctx, ink, 1.0);
     set_fill(ctx, ink, 1.0);
-    CGContext::set_line_width(Some(ctx), 1.7);
+    CGContext::set_line_width(Some(ctx), 1.9);
     CGContext::set_line_cap(Some(ctx), CGLineCap::Round);
     CGContext::set_line_join(Some(ctx), CGLineJoin::Round);
 
@@ -749,7 +785,17 @@ fn draw_glyph(ctx: &CGContext, text: &str, cx: f64, cy: f64, size: f64, colour: 
 }
 
 fn fill_rounded(ctx: &CGContext, r: RectF, radius: f64) {
-    let radius = radius.min(r.width / 2.0).min(r.height / 2.0);
+    rounded_path(ctx, r, radius);
+    CGContext::fill_path(Some(ctx));
+}
+
+fn stroke_rounded(ctx: &CGContext, r: RectF, radius: f64) {
+    rounded_path(ctx, r, radius);
+    CGContext::stroke_path(Some(ctx));
+}
+
+fn rounded_path(ctx: &CGContext, r: RectF, radius: f64) {
+    let radius = radius.max(0.0).min(r.width / 2.0).min(r.height / 2.0);
     let (l, b) = (r.x, r.y);
     let (right, top) = (r.x + r.width, r.y + r.height);
     CGContext::begin_path(Some(ctx));
@@ -763,7 +809,6 @@ fn fill_rounded(ctx: &CGContext, r: RectF, radius: f64) {
     CGContext::add_line_to_point(Some(ctx), l, b + radius);
     arc_corner(ctx, l + radius, b + radius, radius, 180.0, 270.0);
     CGContext::close_path(Some(ctx));
-    CGContext::fill_path(Some(ctx));
 }
 
 /// Approximate a quarter circle with short segments; a rounded panel does not
