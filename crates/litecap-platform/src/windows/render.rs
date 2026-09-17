@@ -288,15 +288,21 @@ fn draw_button(canvas: &Canvas, rect: RectF, item: Item, editor: &Editor) {
 
     match item {
         Item::Color(index) => {
+            // A disc of the same size macOS draws, centred: filling the button
+            // rect instead made an oval, because the swatch buttons are
+            // narrower than they are tall.
             let colour = PALETTE[index.min(PALETTE.len() - 1)];
+            let (cx, cy) = rect.centre();
+            const DISC: f32 = 14.0;
+            let (x, y) = (cx as f32 - DISC / 2.0, cy as f32 - DISC / 2.0);
             if let Some(brush) = Brush::new(colour) {
-                let (x, y, w, h) = (
-                    rect.x as f32,
-                    rect.y as f32,
-                    rect.width as f32,
-                    rect.height as f32,
-                );
-                canvas.fill_ellipse(&brush, x, y, w, h);
+                canvas.fill_ellipse(&brush, x, y, DISC, DISC);
+            }
+            // Ringed for the reason the macOS renderer gives: on a pale panel
+            // the white swatch would otherwise be an invisible hole, and
+            // ringing only that one would make it look like the chosen one.
+            if let Some(pen) = Pen::new(PANEL_LINE, 1.0) {
+                canvas.ellipse(&pen, x, y, DISC, DISC);
             }
         }
         Item::Weight(index) => draw_weight(canvas, rect, index, active, editor),
