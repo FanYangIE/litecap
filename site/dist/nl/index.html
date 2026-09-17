@@ -61,7 +61,7 @@
 <meta name="twitter:title" content="LiteCap — schermafbeeldingen voor macOS en Windows">
 <meta name="twitter:description" content="Een schermafbeeldingsprogramma dat in de menubalk van macOS en het systeemvak van Windows woont. In Rust geschreven op de eigen API’s van het systeem. Geen Electron, geen account, geen uploads.">
 <meta name="twitter:image" content="https://litecap.app/og/nl.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Een schermafbeeldingsprogramma dat in de menubalk van macOS en het systeemvak van Windows woont. In Rust geschreven op de eigen API’s van het systeem. Geen Electron, geen account, geen uploads.","url":"https://litecap.app/nl/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.12","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.12.dmg","https://litecap.app/updates/windows/LiteCap-0.9.12-setup.exe"],"image":"https://litecap.app/og/nl.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Een schermafbeeldingsprogramma dat in de menubalk van macOS en het systeemvak van Windows woont. In Rust geschreven op de eigen API’s van het systeem. Geen Electron, geen account, geen uploads.","url":"https://litecap.app/nl/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.13","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.13.dmg","https://litecap.app/updates/windows/LiteCap-0.9.13-setup.exe"],"image":"https://litecap.app/og/nl.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{
   /* Neutrals carry a trace of the brand green rather than being flat grey,
@@ -345,14 +345,14 @@ footer a{color:var(--ink-dim)}
       <div class="dlcard" id="card-mac">
         <h3>macOS</h3>
         <p class="meta">Universal · Apple silicon en Intel · macOS 13 of nieuwer</p>
-        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.12.dmg">.dmg downloaden</a>
-        <p class="hint"><bdi dir="ltr">905&nbsp;KB</bdi></p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.13.dmg">.dmg downloaden</a>
+        <p class="hint"><bdi dir="ltr">906&nbsp;KB</bdi></p>
       </div>
       <div class="dlcard" id="card-win">
         <h3>Windows</h3>
         <p class="meta">64-bits · Windows 10 en 11</p>
-        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.12-setup.exe">.exe downloaden</a>
-        <p class="hint"><bdi dir="ltr">408&nbsp;KB</bdi> · installatieprogramma, zonder beheerdersrechten</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.13-setup.exe">.exe downloaden</a>
+        <p class="hint"><bdi dir="ltr">409&nbsp;KB</bdi> · installatieprogramma, zonder beheerdersrechten</p>
       </div>
     </div>
 
@@ -406,7 +406,7 @@ footer a{color:var(--ink-dim)}
 
 <footer>
   <div class="wrap fl">
-    <span>LiteCap 0.9.12</span>
+    <span>LiteCap 0.9.13</span>
     <span>·</span>
     <span>MIT of Apache-2.0</span>
     <span>·</span>
@@ -431,11 +431,11 @@ footer a{color:var(--ink-dim)}
   if (mac) {
     document.getElementById('card-mac').classList.add('match');
     os.textContent = 'voor macOS';
-    primary.href = '/updates/macos/LiteCap-0.9.12.dmg';
+    primary.href = '/updates/macos/LiteCap-0.9.13.dmg';
   } else if (win) {
     document.getElementById('card-win').classList.add('match');
     os.textContent = 'voor Windows';
-    primary.href = '/updates/windows/LiteCap-0.9.12-setup.exe';
+    primary.href = '/updates/windows/LiteCap-0.9.13-setup.exe';
   }
 })();
 </script>
