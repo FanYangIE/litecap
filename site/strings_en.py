@@ -32,9 +32,11 @@ EN = {
     "feat_sub": "The screen freezes the moment you press the shortcut, so nothing moves while you frame the shot.",
 
     "f1_h": "Mark it up",
-    "f1_p": "Rectangle, ellipse, arrow, pen, mosaic and text. Shapes stay editable after you draw them, with undo and redo throughout.",
+    "f1_p": "Rectangle, ellipse, arrow, pen, mosaic and text. Shapes stay editable after you draw them, with undo and redo throughout. Numbered markers count up on their own.",
+    "f11_h": "Put it on a backdrop",
+    "f11_p": "Export with padding, a rounded corner and a soft shadow. The background colour is taken from the capture itself.",
     "f10_h": "Pin it to the screen",
-    "f10_p": "Keep a capture floating on top while you work. Drag it anywhere, scroll to zoom, double-click to put it away.",
+    "f10_p": "Keep a capture floating on top while you work. Drag it anywhere, scroll to zoom, and close it with the ✕ in its corner.",
     "f2_h": "Snap to a window",
     "f2_p": "Hover any window and it is offered whole, cropped to its edges. One click takes it.",
     "f3_h": "Pixel-exact edges",

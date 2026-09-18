@@ -31,12 +31,19 @@ pub use crate::geom::RectF;
 /// One thing the user can press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
+    /// Throw the capture away: the same thing Escape does, for people who
+    /// never learned that Escape does it.
+    Cancel,
     Tool(Tool),
     /// Index into [`PALETTE`].
     Color(usize),
     /// Index into [`WEIGHTS`].
     Weight(usize),
     Undo,
+    /// Put the result on a backdrop -- padding, a rounded corner and a shadow
+    /// -- instead of exporting the bare crop. A toggle, not an action: it
+    /// stays on until it is pressed again.
+    Beautify,
     /// Leave the capture on the screen as a floating window instead of
     /// putting it on the clipboard.
     Pin,
@@ -57,19 +64,23 @@ impl Item {
     /// font size depending on the tool they belong to.
     pub fn tooltip(self, active: Option<Tool>, c: &Catalog) -> &'static str {
         match self {
+            Item::Cancel => c.action_cancel,
             Item::Tool(Tool::Rect) => c.tool_rect,
             Item::Tool(Tool::Ellipse) => c.tool_ellipse,
             Item::Tool(Tool::Arrow) => c.tool_arrow,
             Item::Tool(Tool::Pen) => c.tool_pen,
             Item::Tool(Tool::Mosaic) => c.tool_mosaic,
             Item::Tool(Tool::Text) => c.tool_text,
+            Item::Tool(Tool::Counter) => c.tool_counter,
             Item::Color(_) => c.label_colour,
             Item::Weight(_) => match active.map(weight_meaning) {
                 Some(WeightMeaning::Mosaic) => c.label_block_size,
                 Some(WeightMeaning::Text) => c.label_text_size,
+                Some(WeightMeaning::Counter) => c.label_marker_size,
                 _ => c.label_thickness,
             },
             Item::Undo => c.action_undo,
+            Item::Beautify => c.action_beautify,
             Item::Pin => c.action_pin,
             Item::Send => c.tool_send,
             Item::Save => c.action_save,
@@ -136,7 +147,7 @@ pub fn layout(active: Option<Tool>, send: bool) -> Layout {
     let mut buttons = Vec::new();
     let mut separators = Vec::new();
 
-    // --- row one: the tools, then undo, then the two ways to finish.
+    // --- row one: cancel, the tools, undo, then the ways to finish.
     let mut x = PADDING;
     let mut place_in_row = |x: &mut f64, item: Item, width: f64, y: f64| {
         buttons.push(Button {
@@ -163,11 +174,16 @@ pub fn layout(active: Option<Tool>, send: bool) -> Layout {
         y: SEPARATOR_INSET,
         height: row_height - SEPARATOR_INSET * 2.0,
     });
+    place_in_row(&mut x, Item::Beautify, BUTTON, 0.0);
     place_in_row(&mut x, Item::Pin, BUTTON, 0.0);
     if send {
         place_in_row(&mut x, Item::Send, BUTTON, 0.0);
     }
     place_in_row(&mut x, Item::Save, BUTTON, 0.0);
+    // Beside the tick, where the eye ends up once the capture is framed: the
+    // two ways out of the editor are a pair, and the red cross is what keeps
+    // them apart rather than the distance between them.
+    place_in_row(&mut x, Item::Cancel, BUTTON, 0.0);
     place_in_row(&mut x, Item::Copy, BUTTON, 0.0);
 
     let tools_width = x - GAP + PADDING;
@@ -228,13 +244,58 @@ pub enum WeightMeaning {
     Mosaic,
     /// Font size.
     Text,
+    /// Diameter of a numbered disc.
+    Counter,
 }
 
 pub fn weight_meaning(tool: Tool) -> WeightMeaning {
     match tool {
         Tool::Mosaic => WeightMeaning::Mosaic,
         Tool::Text => WeightMeaning::Text,
+        Tool::Counter => WeightMeaning::Counter,
         _ => WeightMeaning::Stroke,
+    }
+}
+
+/// Cancel sits immediately left of the tick, as the last pair in the row.
+#[cfg(test)]
+mod cancel_tests {
+    use super::*;
+
+    #[test]
+    fn cancel_is_the_button_before_the_tick() {
+        for send in [false, true] {
+            let l = layout(None, send);
+            let items: Vec<Item> = l.buttons.iter().map(|b| b.item).collect();
+            let last_two = &items[items.len() - 2..];
+            assert_eq!(
+                last_two,
+                [Item::Cancel, Item::Copy],
+                "the row must end with cancel then the tick (send = {send})"
+            );
+
+            // Adjacent, so the only thing telling them apart is the colour
+            // and the mark -- there is no separator to lean on.
+            let cancel = l.buttons[l.buttons.len() - 2].rect;
+            let copy = l.buttons[l.buttons.len() - 1].rect;
+            assert!(copy.x > cancel.x, "cancel is on the left of the two");
+            assert!(
+                !l.separators
+                    .iter()
+                    .any(|s| s.x > cancel.x && s.x < copy.x + copy.width),
+                "nothing is drawn between the pair"
+            );
+        }
+    }
+
+    /// Whatever else it is, it is Escape.
+    #[test]
+    fn pressing_it_cancels() {
+        use crate::editor::{EditAction, Editor};
+        use crate::geom::Rect;
+
+        let mut e = Editor::new(Rect::new(10, 10, 100, 80), Rect::new(0, 0, 500, 400));
+        assert_eq!(e.apply(Item::Cancel), EditAction::Cancel);
     }
 }
 

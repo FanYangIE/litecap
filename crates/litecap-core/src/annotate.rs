@@ -50,6 +50,23 @@ impl Rgba {
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 0xFF }
     }
+
+    /// Black or white, whichever stays readable *on* this colour.
+    ///
+    /// A numbered marker paints its digit inside a filled disc, and the
+    /// palette runs from near-black to white: one fixed ink colour would
+    /// vanish at one end of it. Rec. 709 luma, which is close enough for a
+    /// two-way choice and needs no colour management.
+    pub fn contrasting(self) -> Rgba {
+        let luma = 0.2126 * f64::from(self.r)
+            + 0.7152 * f64::from(self.g)
+            + 0.0722 * f64::from(self.b);
+        if luma > 140.0 {
+            Rgba::rgb(0x21, 0x21, 0x21)
+        } else {
+            Rgba::rgb(0xFF, 0xFF, 0xFF)
+        }
+    }
 }
 
 /// The colours offered in the toolbar.
@@ -76,6 +93,14 @@ pub const FONT_SIZES: [f64; 3] = [14.0, 20.0, 28.0];
 /// Mosaic block size for each stroke weight, in desktop units.
 pub const MOSAIC_BLOCKS: [f64; 3] = [6.0, 10.0, 16.0];
 
+/// Diameter of a numbered marker for each stroke weight, in desktop units.
+///
+/// Wider than the matching font size rather than derived from it: the digit
+/// has to sit inside the disc with air around it, and a two-digit number has
+/// to fit the same disc a one-digit number did — a marker that grows when the
+/// count reaches ten would make a numbered series look ragged.
+pub const COUNTER_SIZES: [f64; 3] = [24.0, 32.0, 44.0];
+
 /// Which tool the next drag will use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -85,17 +110,20 @@ pub enum Tool {
     Pen,
     Mosaic,
     Text,
+    /// Numbered discs that count up on their own: 1, 2, 3 as they are placed.
+    Counter,
 }
 
 impl Tool {
     /// The order they appear in the toolbar.
-    pub const ALL: [Tool; 6] = [
+    pub const ALL: [Tool; 7] = [
         Tool::Rect,
         Tool::Ellipse,
         Tool::Arrow,
         Tool::Pen,
         Tool::Mosaic,
         Tool::Text,
+        Tool::Counter,
     ];
 
     /// Tooltip / accessibility label.
@@ -107,6 +135,7 @@ impl Tool {
             Tool::Pen => "Pen",
             Tool::Mosaic => "Mosaic",
             Tool::Text => "Text",
+            Tool::Counter => "Number",
         }
     }
 }
@@ -140,6 +169,10 @@ impl Style {
     pub fn mosaic_block(&self) -> f64 {
         MOSAIC_BLOCKS[self.weight.min(MOSAIC_BLOCKS.len() - 1)]
     }
+
+    pub fn counter_diameter(&self) -> f64 {
+        COUNTER_SIZES[self.weight.min(COUNTER_SIZES.len() - 1)]
+    }
 }
 
 /// The smallest a mark may be dragged down to, in desktop units. Small enough
@@ -156,6 +189,8 @@ pub enum ShapeHandle {
     Start,
     /// The head of an arrow.
     End,
+    /// The middle of an arrow's shaft, which bends it.
+    Bend,
 }
 
 /// The corner that makes `a`..`b` a square, on the side the pointer is on.
@@ -168,6 +203,92 @@ pub fn square_from(a: Pt, b: Pt) -> Pt {
         a.x + side * if b.x < a.x { -1.0 } else { 1.0 },
         a.y + side * if b.y < a.y { -1.0 } else { 1.0 },
     )
+}
+
+/// How many segments a bent shaft is drawn with.
+///
+/// Both platforms stroke the same polyline rather than each calling its own
+/// curve primitive: an arrow drawn on one has to look like an arrow drawn on
+/// the other, and at this many segments the difference from a true curve is
+/// well under a pixel.
+const CURVE_STEPS: usize = 32;
+
+/// A point on the quadratic curve `p0`-`p1`-`p2` at `t`.
+pub fn quad_point(p0: Pt, p1: Pt, p2: Pt, t: f64) -> Pt {
+    let u = 1.0 - t;
+    Pt::new(
+        u * u * p0.x + 2.0 * u * t * p1.x + t * t * p2.x,
+        u * u * p0.y + 2.0 * u * t * p1.y + t * t * p2.y,
+    )
+}
+
+/// The polyline an arrow's shaft follows, straight or bent.
+pub fn arrow_path(from: Pt, to: Pt, bend: Option<Pt>) -> Vec<Pt> {
+    let Some(control) = bend else {
+        return vec![from, to];
+    };
+    (0..=CURVE_STEPS)
+        .map(|i| quad_point(from, control, to, i as f64 / CURVE_STEPS as f64))
+        .collect()
+}
+
+/// Where the grip that bends a shaft sits: the middle of the curve.
+///
+/// Putting it *on* the shaft rather than out beside it as a control point is
+/// what makes the gesture direct — the grip is the part of the arrow the
+/// pointer drags, and it follows the pointer exactly.
+pub fn arrow_midpoint(from: Pt, to: Pt, bend: Option<Pt>) -> Pt {
+    match bend {
+        Some(control) => quad_point(from, control, to, 0.5),
+        None => Pt::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0),
+    }
+}
+
+/// The control point that puts the middle of the curve exactly on `mid`.
+///
+/// At t = 0.5 a quadratic is `(p0 + 2*p1 + p2) / 4`, so the control point is
+/// twice the midpoint less the average of the ends.
+pub fn control_through(from: Pt, to: Pt, mid: Pt) -> Pt {
+    Pt::new(
+        2.0 * mid.x - (from.x + to.x) / 2.0,
+        2.0 * mid.y - (from.y + to.y) / 2.0,
+    )
+}
+
+/// The polyline with `distance` of its length removed from the end.
+///
+/// The head of an arrow is drawn as a solid triangle, and the shaft has to
+/// stop where the head begins or the two overlap and thicken. On a bent shaft
+/// that point is not on the straight line between the ends, so it is walked
+/// back along the path itself.
+pub fn trim_end(points: &[Pt], distance: f64) -> Vec<Pt> {
+    if points.len() < 2 || distance <= 0.0 {
+        return points.to_vec();
+    }
+    let mut left = distance;
+    let mut out = points.to_vec();
+    while out.len() >= 2 {
+        let last = out[out.len() - 1];
+        let previous = out[out.len() - 2];
+        let segment = previous.distance_to(last);
+        if segment >= left {
+            let t = if segment <= f64::EPSILON {
+                0.0
+            } else {
+                (segment - left) / segment
+            };
+            let end = Pt::new(
+                previous.x + (last.x - previous.x) * t,
+                previous.y + (last.y - previous.y) * t,
+            );
+            let n = out.len();
+            out[n - 1] = end;
+            return out;
+        }
+        left -= segment;
+        out.pop();
+    }
+    out
 }
 
 /// `b` rotated onto the nearest multiple of 45 degrees about `a`, keeping the
@@ -199,6 +320,14 @@ pub enum Shape {
     Arrow {
         from: Pt,
         to: Pt,
+        /// The quadratic control point that bends the shaft, if the user has
+        /// dragged the middle grip. `None` is a straight arrow, which is what
+        /// every arrow starts as.
+        ///
+        /// The *control* point is stored rather than the point on the curve
+        /// the grip sits on, because that is what drawing needs; the grip
+        /// converts between the two.
+        bend: Option<Pt>,
         style: Style,
     },
     Pen {
@@ -212,6 +341,16 @@ pub enum Shape {
         width: f64,
         /// Pixelation block size in desktop units.
         block: f64,
+    },
+    /// A filled disc with a number in it, for pointing at steps in order.
+    ///
+    /// `at` is the **centre**, not a corner: the disc is placed by pointing at
+    /// where it should sit, and its size comes from the style rather than from
+    /// a drag.
+    Counter {
+        at: Pt,
+        number: u32,
+        style: Style,
     },
     Text {
         at: Pt,
@@ -242,6 +381,7 @@ impl Shape {
             Tool::Arrow => Shape::Arrow {
                 from: at,
                 to: at,
+                bend: None,
                 style,
             },
             Tool::Pen => Shape::Pen {
@@ -252,6 +392,14 @@ impl Shape {
                 points: vec![at],
                 width: style.stroke_width() * 4.0,
                 block: style.mosaic_block(),
+            },
+            // Numbered from the document, which is the only thing that knows
+            // how many are already down. Placed as 0 and renumbered by the
+            // editor the moment it is created.
+            Tool::Counter => Shape::Counter {
+                at,
+                number: 0,
+                style,
             },
             Tool::Text => return None,
         })
@@ -299,6 +447,9 @@ impl Shape {
                     points.push(to);
                 }
             }
+            // The disc has no second corner to drag towards, so the drag
+            // moves it instead: press, slide it into place, let go.
+            Shape::Counter { at, .. } => *at = to,
             Shape::Text { .. } => {}
         }
     }
@@ -313,11 +464,23 @@ impl Shape {
         let pad = self.hit_width() / 2.0;
         match self {
             Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } => span(&[*a, *b], pad),
-            Shape::Arrow { from, to, style } => {
+            Shape::Arrow {
+                from,
+                to,
+                bend,
+                style,
+            } => {
                 // The head is wider than the line it sits on.
-                span(&[*from, *to], pad.max(style.stroke_width() * 2.5))
+                span(
+                    &arrow_path(*from, *to, *bend),
+                    pad.max(style.stroke_width() * 2.5),
+                )
             }
             Shape::Pen { points, .. } | Shape::Mosaic { points, .. } => span(points, pad),
+            Shape::Counter { at, style, .. } => {
+                let r = style.counter_diameter() / 2.0;
+                RectF::new(at.x - r, at.y - r, r * 2.0, r * 2.0)
+            }
             Shape::Text { at, size, .. } => RectF::new(at.x, at.y, size.0, size.1),
         }
     }
@@ -346,10 +509,21 @@ impl Shape {
             return Vec::new();
         }
         match self {
-            Shape::Arrow { from, to, .. } => {
-                vec![(ShapeHandle::Start, *from), (ShapeHandle::End, *to)]
+            Shape::Arrow {
+                from, to, bend, ..
+            } => {
+                // The ends come first: on a short arrow all three grips are
+                // close together, and hit-testing takes the first match.
+                vec![
+                    (ShapeHandle::Start, *from),
+                    (ShapeHandle::End, *to),
+                    (ShapeHandle::Bend, arrow_midpoint(*from, *to, *bend)),
+                ]
             }
-            Shape::Text { .. } => Vec::new(),
+            // Both are sized by the style, not by a box: there is nothing to
+            // drag an edge of. A disc scaled by a grip would also break the
+            // one thing a numbered series has to do — look identical.
+            Shape::Counter { .. } | Shape::Text { .. } => Vec::new(),
             _ => {
                 let box_ = self.frame();
                 let (l, t) = (box_.x, box_.y);
@@ -379,8 +553,11 @@ impl Shape {
     pub fn frame(&self) -> RectF {
         match self {
             Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } => span(&[*a, *b], 0.0),
-            Shape::Arrow { from, to, .. } => span(&[*from, *to], 0.0),
+            Shape::Arrow {
+                from, to, bend, ..
+            } => span(&arrow_path(*from, *to, *bend), 0.0),
             Shape::Pen { points, .. } | Shape::Mosaic { points, .. } => span(points, 0.0),
+            Shape::Counter { .. } => self.bounds(),
             Shape::Text { at, size, .. } => RectF::new(at.x, at.y, size.0, size.1),
         }
     }
@@ -396,6 +573,25 @@ impl Shape {
         match (&mut shape, handle) {
             (Shape::Arrow { from, .. }, ShapeHandle::Start) => *from = to,
             (Shape::Arrow { to: end, .. }, ShapeHandle::End) => *end = to,
+            (
+                Shape::Arrow {
+                    from,
+                    to: end,
+                    bend,
+                    ..
+                },
+                ShapeHandle::Bend,
+            ) => {
+                // Dragging the middle grip back onto the straight line makes
+                // the arrow straight again, rather than leaving a control
+                // point that rounds to the same thing but is not it.
+                let straight = Pt::new((from.x + end.x) / 2.0, (from.y + end.y) / 2.0);
+                *bend = if straight.distance_to(to) < 1.0 {
+                    None
+                } else {
+                    Some(control_through(*from, *end, to))
+                };
+            }
             (Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. }, ShapeHandle::Grip(grip)) => {
                 let box_ = resize_box(span(&[*a, *b], 0.0), grip, to);
                 *a = Pt::new(box_.x, box_.y);
@@ -421,7 +617,7 @@ impl Shape {
             | Shape::Arrow { style, .. }
             | Shape::Pen { style, .. } => style.stroke_width(),
             Shape::Mosaic { width, .. } => *width,
-            Shape::Text { .. } => 0.0,
+            Shape::Counter { .. } | Shape::Text { .. } => 0.0,
         }
     }
 
@@ -456,10 +652,18 @@ impl Shape {
                 let radius = 1.0 / ((cos / rx).powi(2) + (sin / ry).powi(2)).sqrt();
                 (distance - radius).abs() <= tolerance
             }
-            Shape::Arrow { from, to, .. } => distance_to_segment(at, *from, *to) <= tolerance,
+            Shape::Arrow {
+                from, to, bend, ..
+            } => arrow_path(*from, *to, *bend)
+                .windows(2)
+                .any(|pair| distance_to_segment(at, pair[0], pair[1]) <= tolerance),
             Shape::Pen { points, .. } | Shape::Mosaic { points, .. } => points
                 .windows(2)
                 .any(|pair| distance_to_segment(at, pair[0], pair[1]) <= tolerance),
+            // Filled, so the whole disc is the mark -- not just its rim.
+            Shape::Counter {
+                at: centre, style, ..
+            } => at.distance_to(*centre) <= style.counter_diameter() / 2.0 + slack,
             Shape::Text { .. } => contains(self.bounds().inset(-slack), at),
         }
     }
@@ -475,14 +679,19 @@ impl Shape {
                 shift(a);
                 shift(b);
             }
-            Shape::Arrow { from, to, .. } => {
+            Shape::Arrow {
+                from, to, bend, ..
+            } => {
                 shift(from);
                 shift(to);
+                if let Some(control) = bend {
+                    shift(control);
+                }
             }
             Shape::Pen { points, .. } | Shape::Mosaic { points, .. } => {
                 points.iter_mut().for_each(shift)
             }
-            Shape::Text { at, .. } => shift(at),
+            Shape::Counter { at, .. } | Shape::Text { at, .. } => shift(at),
         }
     }
 
@@ -504,6 +713,8 @@ impl Shape {
             }
             Shape::Arrow { from, to, .. } => from.distance_to(*to) >= MIN_DRAG,
             Shape::Pen { points, .. } | Shape::Mosaic { points, .. } => points.len() >= 2,
+            // A click is the whole gesture: there is no drag to be too short.
+            Shape::Counter { .. } => true,
             Shape::Text { text, .. } => !text.trim().is_empty(),
         }
     }
@@ -655,6 +866,25 @@ impl Document {
     ///
     /// Last drawn wins, because that is the one on top and the one the user
     /// is looking at.
+    /// The number the next marker should carry.
+    ///
+    /// One past the highest already down, rather than a running count: after
+    /// deleting the marker in the middle of a series the next one placed
+    /// continues the sequence instead of repeating a number that is still on
+    /// screen. Undoing the last one does hand its number back, which is what
+    /// undo is for.
+    pub fn next_counter_number(&self) -> u32 {
+        self.shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Counter { number, .. } => Some(*number),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+            + 1
+    }
+
     pub fn hit_test(&self, at: Pt, slack: f64) -> Option<usize> {
         self.shapes
             .iter()
@@ -965,6 +1195,7 @@ mod tests {
         let shapes = [
             rect((10.0, 10.0), (30.0, 40.0)),
             Shape::Arrow {
+                bend: None,
                 from: Pt::new(0.0, 0.0),
                 to: Pt::new(10.0, 10.0),
                 style: style(),
@@ -1068,11 +1299,12 @@ mod tests {
     #[test]
     fn an_arrow_is_reshaped_by_its_ends() {
         let shape = Shape::Arrow {
+            bend: None,
             from: Pt::new(0.0, 0.0),
             to: Pt::new(100.0, 0.0),
             style: style(),
         };
-        assert_eq!(shape.handles().len(), 2);
+        assert_eq!(shape.handles().len(), 3, "two ends and the bend");
         let moved = shape.resized(ShapeHandle::End, Pt::new(50.0, 80.0));
         match moved {
             Shape::Arrow { from, to, .. } => {
@@ -1081,6 +1313,71 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The middle grip is on the shaft and follows the pointer exactly, so a
+    /// bent arrow passes through the place it was dragged to.
+    #[test]
+    fn dragging_an_arrows_middle_bends_it_through_that_point() {
+        let straight = Shape::Arrow {
+            from: Pt::new(0.0, 0.0),
+            to: Pt::new(100.0, 0.0),
+            bend: None,
+            style: style(),
+        };
+        // The grip starts on the straight line between the ends.
+        let middle = straight.handles()[2];
+        assert_eq!(middle.0, ShapeHandle::Bend);
+        assert_eq!(middle.1, Pt::new(50.0, 0.0));
+
+        let bent = straight.resized(ShapeHandle::Bend, Pt::new(50.0, 40.0));
+        let Shape::Arrow { bend: Some(_), .. } = bent else {
+            panic!("expected a bent arrow, got {bent:?}");
+        };
+        let on_curve = bent.handles()[2].1;
+        assert!(
+            on_curve.distance_to(Pt::new(50.0, 40.0)) < 1e-9,
+            "the curve must pass through the grip, got {on_curve:?}"
+        );
+        // Ends are untouched by the bend.
+        match bent {
+            Shape::Arrow { from, to, .. } => {
+                assert_eq!(from, Pt::new(0.0, 0.0));
+                assert_eq!(to, Pt::new(100.0, 0.0));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Dragging the grip back onto the line straightens the arrow rather than
+    /// leaving a control point that merely looks straight.
+    #[test]
+    fn a_bend_dragged_back_onto_the_line_is_removed() {
+        let bent = Shape::Arrow {
+            from: Pt::new(0.0, 0.0),
+            to: Pt::new(100.0, 0.0),
+            bend: Some(Pt::new(50.0, 80.0)),
+            style: style(),
+        };
+        let straightened = bent.resized(ShapeHandle::Bend, Pt::new(50.0, 0.0));
+        assert!(matches!(straightened, Shape::Arrow { bend: None, .. }));
+    }
+
+    /// A bent shaft is hit along the curve, not along the chord: the visible
+    /// arrow is what the pointer has to be able to grab.
+    #[test]
+    fn a_bent_arrow_is_hit_on_its_curve() {
+        let bent = Shape::Arrow {
+            from: Pt::new(0.0, 0.0),
+            to: Pt::new(100.0, 0.0),
+            bend: Some(Pt::new(50.0, 80.0)),
+            style: style(),
+        };
+        assert!(bent.hit_test(Pt::new(50.0, 40.0), 2.0), "on the curve");
+        assert!(!bent.hit_test(Pt::new(50.0, 0.0), 2.0), "on the chord only");
+        // The curve is inside the bounds, so a crop sized to the mark keeps it.
+        let b = bent.bounds();
+        assert!(b.height > 39.0, "bounds must follow the curve, got {b:?}");
     }
 
     /// A freehand stroke has no edges to move, so it is scaled inside its box
@@ -1169,6 +1466,7 @@ mod tests {
             style: style(),
         };
         let b = Shape::Arrow {
+            bend: None,
             from: Pt::new(0.0, 0.0),
             to: Pt::new(9.0, 9.0),
             style: style(),
@@ -1191,6 +1489,7 @@ mod tests {
     fn drawing_after_an_undo_discards_the_redo_branch() {
         let mut doc = Document::default();
         let shape = |n: f64| Shape::Arrow {
+            bend: None,
             from: Pt::new(n, n),
             to: Pt::new(n + 1.0, n),
             style: style(),

@@ -142,6 +142,9 @@ struct Overlay {
     hovered: Option<Item>,
     /// How the magnifier spells the colour it is sampling.
     colour_format: litecap_core::loupe::ColourFormat,
+    /// Whether the colour now under the crosshair has just been copied.
+    /// Cleared by the next pointer move, like the macOS side.
+    colour_copied: bool,
 
     // `base` and `shade` are selected into the DCs below; they are held so
     // GDI keeps the pixels alive for as long as the DCs are used.
@@ -371,6 +374,7 @@ impl Overlay {
             Ok(Self {
                 hovered: None,
                 colour_format: litecap_core::loupe::ColourFormat::default(),
+                colour_copied: false,
                 // Enumerated here rather than at capture time: this runs
                 // before the overlay window exists, so the list cannot contain
                 // the overlay itself.
@@ -460,12 +464,16 @@ impl Overlay {
     ///
     /// The magnifier has always shown it; until now there was no way to take
     /// it, which made the readout something to squint at and retype.
-    fn copy_sampled_colour(&self) {
+    fn copy_sampled_colour(&mut self) {
         let Some(bgra) = self.frame.sample(self.cursor()) else {
             return;
         };
         let text = litecap_core::loupe::colour_label_as(bgra, self.colour_format);
-        let _ = super::clipboard::copy_text(&text);
+        // The tick in the readout is the acknowledgement, so it goes up only
+        // when the clipboard actually took the text.
+        if super::clipboard::copy_text(&text).is_ok() {
+            self.colour_copied = true;
+        }
     }
 
     fn invalidate_loupe(&mut self, hwnd: HWND) {
@@ -590,7 +598,10 @@ impl Overlay {
             return;
         };
         let region = editor.region;
-        let image = render::compose(&self.frame, &editor.doc, region);
+        // Applied to the finished picture, not drawn into the overlay, so
+        // copy, save, pin and send all get the same result.
+        let image = render::compose(&self.frame, &editor.doc, region)
+            .map(|image| crate::finish_export(image, editor.beautify));
         self.finish(OverlayOutcome {
             region: Some(region),
             save_requested: matches!(ending, Ending::Copy { save: true }) || self.save_mode,
@@ -930,8 +941,11 @@ impl Overlay {
             },
             cursor,
             self.bounds,
-            sample,
-            self.colour_format,
+            litecap_core::loupe::Readout {
+                sample,
+                format: self.colour_format,
+                copied: self.colour_copied,
+            },
         );
     }
 
@@ -1310,6 +1324,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_MOUSEMOVE => {
             let p = overlay.point_from_lparam(lparam);
+            // Moving off the sampled pixel retires the copy acknowledgement.
+            // The magnifier follows the pointer, so the repaint that clears
+            // the tick is the one that was happening anyway.
+            overlay.colour_copied = false;
             overlay.drag(p, hwnd);
             // Only a bare move: while a button is held the pointer is
             // resizing a mark, and a label popping up would be noise.
@@ -1371,9 +1389,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     // Cycle rather than copy, and repaint: the readout is how
                     // the user sees which spelling the next C will give them.
                     overlay.colour_format = overlay.colour_format.next();
+                    overlay.colour_copied = false;
                     overlay.invalidate_loupe(hwnd);
                 } else {
                     overlay.copy_sampled_colour();
+                    // The readout carries the acknowledgement, so it has to be
+                    // repainted for the tick to appear at all.
+                    overlay.invalidate_loupe(hwnd);
                 }
                 return 0;
             }

@@ -12,10 +12,11 @@
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSCursor, NSEvent, NSEventModifierFlags, NSFloatingWindowLevel,
-    NSPanel, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSPanel, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGContext, CGImage};
@@ -107,10 +108,29 @@ define_class!(
             draw(*self.ivars());
         }
 
+        /// The pointer came onto the pin: show the close button.
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            reap();
+            hover(*self.ivars(), true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            hover(*self.ivars(), false);
+        }
+
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             reap();
             let id = *self.ivars();
+            // The button first: a press on it closes the pin rather than
+            // starting to drag it.
+            let at = pointer(id);
+            if with_pin(id, |e| e.pin.hit_close(at)).unwrap_or(false) {
+                close(id);
+                return;
+            }
             // Two clicks means "put it away", which is the gesture people
             // reach for before they have learned that Escape works.
             if event.clickCount() >= 2 {
@@ -118,7 +138,6 @@ define_class!(
                 return;
             }
             NSCursor::closedHandCursor().push();
-            let at = pointer(id);
             with_pin_mut(id, |e| e.pin.press(at));
         }
 
@@ -258,6 +277,24 @@ fn apply(id: usize, effect: PinEffect) {
     }
 }
 
+/// Note that the pointer came or went, and repaint if that changed anything.
+fn hover(id: usize, inside: bool) {
+    if with_pin_mut(id, |e| e.pin.set_hovered(inside)).unwrap_or(false) {
+        redraw(id);
+    }
+}
+
+/// Repaint without touching the frame, for things that change what the pin
+/// looks like rather than where it is.
+fn redraw(id: usize) {
+    let Some(window) = with_pin(id, |e| e.window.clone()) else {
+        return;
+    };
+    if let Some(view) = window.contentView() {
+        view.setNeedsDisplay(true);
+    }
+}
+
 /// Move and resize the window to wherever the pin now says it belongs.
 fn reposition(id: usize) {
     let Some((rect, opacity, window)) = with_pin(id, |e| {
@@ -313,9 +350,10 @@ fn save_pin(id: usize) {
 fn draw(id: usize) {
     use objc2_app_kit::NSGraphicsContext;
 
-    let Some((drawable, size)) = with_pin(id, |e| {
+    let Some((drawable, size, button)) = with_pin(id, |e| {
         let r = e.pin.rect();
-        (e.drawable.clone(), (r.width as f64, r.height as f64))
+        let button = e.pin.is_hovered().then(|| e.pin.close_button()).flatten();
+        (e.drawable.clone(), (r.width as f64, r.height as f64), button)
     }) else {
         return;
     };
@@ -343,6 +381,51 @@ fn draw(id: usize) {
             CGSize::new(size.0 - 1.0, size.1 - 1.0),
         ),
     );
+
+    if let Some(b) = button {
+        draw_close_button(&context, b, size.1);
+    }
+}
+
+/// The close button: a dark disc with a white cross, drawn only while the
+/// pointer is on the pin.
+///
+/// `view_height` flips the button's top-left origin into this view's own
+/// bottom-left one. It is drawn rather than made a real `NSButton` because the
+/// pin is one borderless view that already owns every click on it, and a
+/// subview would take its own share of them.
+fn draw_close_button(ctx: &CGContext, b: litecap_core::geom::RectF, view_height: f64) {
+    let rect = CGRect::new(
+        CGPoint::new(b.x, view_height - b.y - b.height),
+        CGSize::new(b.width, b.height),
+    );
+
+    // Dark disc, then a pale rim: on a dark screenshot the disc alone has no
+    // edge, and on a light one the rim is what stops it looking like a hole.
+    CGContext::set_rgb_fill_color(Some(ctx), 0.09, 0.09, 0.11, 0.78);
+    CGContext::fill_ellipse_in_rect(Some(ctx), rect);
+    CGContext::set_rgb_stroke_color(Some(ctx), 1.0, 1.0, 1.0, 0.5);
+    CGContext::set_line_width(Some(ctx), 1.0);
+    CGContext::stroke_ellipse_in_rect(
+        Some(ctx),
+        CGRect::new(
+            CGPoint::new(rect.origin.x + 0.5, rect.origin.y + 0.5),
+            CGSize::new(rect.size.width - 1.0, rect.size.height - 1.0),
+        ),
+    );
+
+    let pad = b.width * 0.33;
+    let (l, r) = (rect.origin.x + pad, rect.origin.x + b.width - pad);
+    let (bt, tp) = (rect.origin.y + pad, rect.origin.y + b.height - pad);
+    CGContext::set_rgb_stroke_color(Some(ctx), 1.0, 1.0, 1.0, 0.95);
+    CGContext::set_line_width(Some(ctx), 1.8);
+    CGContext::set_line_cap(Some(ctx), objc2_core_graphics::CGLineCap::Round);
+    CGContext::begin_path(Some(ctx));
+    CGContext::move_to_point(Some(ctx), l, bt);
+    CGContext::add_line_to_point(Some(ctx), r, tp);
+    CGContext::move_to_point(Some(ctx), l, tp);
+    CGContext::add_line_to_point(Some(ctx), r, bt);
+    CGContext::stroke_path(Some(ctx));
 }
 
 /// Where every pin currently sits, oldest first.
@@ -416,6 +499,19 @@ pub(crate) fn show(mtm: MainThreadMarker, image: Bgra8, at: Rect) -> Result<()> 
                 | NSWindowCollectionBehavior::FullScreenAuxiliary
                 | NSWindowCollectionBehavior::IgnoresCycle,
         );
+        // Hover has to work while the pin is not the key window, and the
+        // area has to follow the view when a zoom resizes it -- which is what
+        // `InVisibleRect` does, so there is nothing to rebuild later.
+        let tracking = NSTrackingArea::initWithRect_options_owner_userInfo(
+            NSTrackingArea::alloc(),
+            CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0)),
+            NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::ActiveAlways
+                | NSTrackingAreaOptions::InVisibleRect,
+            Some(&view),
+            None,
+        );
+        view.addTrackingArea(&tracking);
         window.setContentView(Some(&view));
         // Ordered front without activating: the pin appears over everything
         // and the user keeps typing wherever they were.

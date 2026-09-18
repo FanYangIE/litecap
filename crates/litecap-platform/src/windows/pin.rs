@@ -12,25 +12,27 @@ use std::cell::RefCell;
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, CreateCompatibleDC, CreateSolidBrush, DeleteDC, DeleteObject, EndPaint, FrameRect,
-    InvalidateRect, SelectObject, SetStretchBltMode, StretchBlt, COLORONCOLOR, HALFTONE, HGDIOBJ,
-    PAINTSTRUCT, SRCCOPY,
+    BeginPaint, CreateCompatibleDC, CreatePen, CreateSolidBrush, DeleteDC, DeleteObject, Ellipse,
+    EndPaint, FrameRect, InvalidateRect, LineTo, MoveToEx, SelectObject, SetStretchBltMode,
+    StretchBlt, COLORONCOLOR, HALFTONE, HGDIOBJ, PAINTSTRUCT, PS_SOLID, SRCCOPY,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_OEM_4,
     VK_OEM_6, VK_OEM_MINUS, VK_OEM_PLUS, VK_RIGHT, VK_UP,
 };
+use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetWindowLongPtrW, LoadCursorW,
     RegisterClassExW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     CS_DBLCLKS, CS_DROPSHADOW, GWLP_USERDATA, IDC_SIZEALL, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOZORDER,
-    SW_SHOWNOACTIVATE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_RBUTTONDOWN, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    SW_SHOWNOACTIVATE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
+    WM_PAINT, WM_RBUTTONDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
-use litecap_core::geom::{Point, Rect};
+use litecap_core::geom::{Point, Rect, RectF};
 use litecap_core::image::Bgra8;
 use litecap_core::pin::{Pin, PinEffect, PinKey};
 
@@ -44,6 +46,12 @@ const CLASS_NAME: &str = "LiteCapPinWindow";
 /// rather than as part of it. A pale capture over a pale desktop has no edge
 /// of its own at all.
 const BORDER: COLORREF = 0x0055_5555;
+
+/// Win32 stores a colour as `0x00BBGGRR`, which is the reverse of how it is
+/// written down anywhere else.
+const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
+    (r as COLORREF) | ((g as COLORREF) << 8) | ((b as COLORREF) << 16)
+}
 
 /// Everything one pinned capture owns.
 struct Entry {
@@ -271,7 +279,49 @@ fn paint(entry: &Entry, hwnd: HWND) {
             DeleteObject(brush as HGDIOBJ);
         }
 
+        if let Some(b) = entry.pin.is_hovered().then(|| entry.pin.close_button()).flatten() {
+            draw_close_button(hdc, b);
+        }
+
         EndPaint(hwnd, &ps);
+    }
+}
+
+/// The close button: a dark disc with a white cross, drawn only while the
+/// pointer is on the pin.
+///
+/// Plain GDI rather than the GDI+ the editor uses: this window paints with
+/// GDI already, and one shape and two lines do not pay for a second graphics
+/// stack being started up inside a paint handler.
+unsafe fn draw_close_button(hdc: windows_sys::Win32::Graphics::Gdi::HDC, b: RectF) {
+    let (l, t) = (b.x as i32, b.y as i32);
+    let (r, bot) = (l + b.width as i32, t + b.height as i32);
+
+    // Dark disc with a pale rim: the disc alone has no edge on a dark
+    // screenshot, and the rim is what stops it reading as a hole on a light
+    // one.
+    let rim = CreatePen(PS_SOLID, 1, rgb(0xC8, 0xC8, 0xC8));
+    let disc = CreateSolidBrush(rgb(0x18, 0x18, 0x1C));
+    if !rim.is_null() && !disc.is_null() {
+        let old_pen = SelectObject(hdc, rim as HGDIOBJ);
+        let old_brush = SelectObject(hdc, disc as HGDIOBJ);
+        Ellipse(hdc, l, t, r, bot);
+        SelectObject(hdc, old_pen);
+        SelectObject(hdc, old_brush);
+    }
+    DeleteObject(rim as HGDIOBJ);
+    DeleteObject(disc as HGDIOBJ);
+
+    let cross = CreatePen(PS_SOLID, 2, rgb(0xFF, 0xFF, 0xFF));
+    if !cross.is_null() {
+        let old = SelectObject(hdc, cross as HGDIOBJ);
+        let pad = (b.width * 0.33) as i32;
+        MoveToEx(hdc, l + pad, t + pad, std::ptr::null_mut());
+        LineTo(hdc, r - pad, bot - pad);
+        MoveToEx(hdc, l + pad, bot - pad, std::ptr::null_mut());
+        LineTo(hdc, r - pad, t + pad);
+        SelectObject(hdc, old);
+        DeleteObject(cross as HGDIOBJ);
     }
 }
 
@@ -295,13 +345,41 @@ unsafe extern "system" fn wndproc(
             0
         }
         WM_LBUTTONDOWN => {
+            // The button first: a press on it closes the pin rather than
+            // starting to drag it.
+            if entry.pin.hit_close(pointer()) {
+                ReleaseCapture();
+                DestroyWindow(hwnd);
+                return 0;
+            }
             SetCapture(hwnd);
             entry.pin.press(pointer());
             0
         }
         WM_MOUSEMOVE => {
-            if entry.pin.is_dragging() && entry.pin.drag_to(pointer()) {
-                reposition(entry);
+            if entry.pin.is_dragging() {
+                if entry.pin.drag_to(pointer()) {
+                    reposition(entry);
+                }
+                return 0;
+            }
+            // Windows sends no "the pointer left" message unless it is asked
+            // to, once, each time the pointer comes back.
+            if entry.pin.set_hovered(true) {
+                InvalidateRect(hwnd, std::ptr::null(), 0);
+            }
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            TrackMouseEvent(&mut track);
+            0
+        }
+        WM_MOUSELEAVE => {
+            if entry.pin.set_hovered(false) {
+                InvalidateRect(hwnd, std::ptr::null(), 0);
             }
             0
         }

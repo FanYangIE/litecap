@@ -436,6 +436,22 @@ impl WallClock {
 }
 
 /// Days-from-civil algorithm (Howard Hinnant), UTC.
+/// Everything that happens to a capture between composing it and handing it
+/// over, in one place so both platforms cannot disagree about it.
+///
+/// A backdrop that fails to build is not worth losing the capture over -- the
+/// only ways it can fail are a zero-size or absurdly large image -- so the
+/// plain crop goes out instead.
+pub(crate) fn finish_export(image: Bgra8, beautify: bool) -> Bgra8 {
+    if !beautify {
+        return image;
+    }
+    match litecap_core::beautify::apply(&image) {
+        Ok(done) => done,
+        Err(_) => image,
+    }
+}
+
 fn civil_from_unix(secs: u64) -> (i64, u32, u32, u32, u32, u32) {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;

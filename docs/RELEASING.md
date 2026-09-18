@@ -185,6 +185,31 @@ like; it is the single most dangerous object in the project.
       and the one thing a development machine can never test again
 - [ ] `docs/MANUAL-TESTS.md` run on more than one display, at more than one
       scaling factor
+- [ ] Homebrew cask regenerated and pushed to the tap **after** the disk image
+      is uploaded (`scripts/make-homebrew-cask.sh`)
+
+## The Homebrew tap
+
+`brew install --cask litecap` is the cheapest thing that can be done about the
+install path while the app is unsigned. The cask lives in a separate tap
+repository; `packaging/homebrew/README.md` covers creating it and what the
+cask deliberately does not do.
+
+Per release, after the disk image is on the server:
+
+```sh
+scripts/make-homebrew-cask.sh              # reads the version and the DMG's digest
+cp target/release/litecap.rb ../homebrew-tap/Casks/litecap.rb
+cd ../homebrew-tap && git commit -am "litecap <version>" && git push
+```
+
+Order matters: the cask carries the SHA-256 of the disk image, so pushing it
+before the image is uploaded leaves a window where `brew install` reports a
+checksum failure for what is really a 404.
+
+The cask's `livecheck` block reads the same signed `release.txt` the updater
+does, so there is no second version number to keep in step — only the digest,
+which the script takes from the file it was given.
 
 ## What is honest to claim on a download page
 

@@ -251,6 +251,14 @@ pub struct Editor {
     /// Where the pointer last was, so the magnifier can follow it while a
     /// grip is being dragged — the moment the exact edge matters most.
     cursor: Point,
+    /// Whether the result goes out on a backdrop.
+    ///
+    /// It changes the exported picture, not the crop, so nothing on the
+    /// overlay moves when it is switched: the button's own state is the
+    /// feedback. Previewing it would mean drawing the capture smaller than
+    /// the rectangle the user is still dragging, which is a worse lie than
+    /// showing nothing.
+    pub beautify: bool,
 }
 
 impl Editor {
@@ -263,6 +271,7 @@ impl Editor {
             doc: Document::default(),
             selected: None,
             drag: None,
+            beautify: false,
             cursor: Point::new(region.x, region.y),
         }
     }
@@ -334,7 +343,15 @@ impl Editor {
             }
             Some(tool) => {
                 let start = clamp_to(self.region, Pt::new(at.x as f64, at.y as f64));
-                self.drag = Shape::start(tool, start, self.style).map(Drag::Shape);
+                let mut shape = Shape::start(tool, start, self.style);
+                // Only the document knows how far the series has counted, and
+                // `Shape::start` cannot see it. Numbering here — before the
+                // shape is ever previewed — means the disc shows its real
+                // number while it is still being positioned.
+                if let Some(Shape::Counter { number, .. }) = &mut shape {
+                    *number = self.doc.next_counter_number();
+                }
+                self.drag = shape.map(Drag::Shape);
                 EditAction::Redraw
             }
             None => {
@@ -611,6 +628,13 @@ impl Editor {
             Item::Undo => {
                 self.doc.undo();
                 self.forget_missing_selection();
+                EditAction::Redraw
+            }
+            // Exactly what Escape does, and it must stay exactly that: the
+            // capture is dropped and nothing reaches the clipboard.
+            Item::Cancel => EditAction::Cancel,
+            Item::Beautify => {
+                self.beautify = !self.beautify;
                 EditAction::Redraw
             }
             Item::Pin => EditAction::Pin,
@@ -1292,6 +1316,82 @@ mod tests {
             e.on_press(Point::new(500, 450)),
             EditAction::RequestText(_)
         ));
+    }
+
+    /// The whole point of the tool: drop three markers, get 1, 2, 3 without
+    /// having chosen any of those numbers.
+    #[test]
+    fn numbered_markers_count_up_as_they_are_placed() {
+        let mut e = editor();
+        e.apply(Item::Tool(Tool::Counter));
+
+        for (i, x) in [250, 300, 350].iter().enumerate() {
+            e.on_press(Point::new(*x, 260));
+            e.on_release(Point::new(*x, 260), false);
+            assert_eq!(e.doc.shapes().len(), i + 1);
+        }
+        assert_eq!(numbers(&e), vec![1, 2, 3]);
+
+        // Undo hands the number back, so the next one placed is a 3 again
+        // rather than a second 4 appearing later in the series.
+        e.on_key(EditorKey::Undo);
+        assert_eq!(numbers(&e), vec![1, 2]);
+        e.on_press(Point::new(400, 260));
+        e.on_release(Point::new(400, 260), false);
+        assert_eq!(numbers(&e), vec![1, 2, 3]);
+    }
+
+    /// A press that never turns into a drag still has to leave a marker: for
+    /// every other tool that gesture is a cancelled shape.
+    #[test]
+    fn a_marker_is_placed_by_a_click_and_positioned_by_the_drag() {
+        let mut e = editor();
+        e.apply(Item::Tool(Tool::Counter));
+        e.on_press(Point::new(250, 260));
+        e.on_move(Point::new(320, 280), false);
+        e.on_release(Point::new(320, 280), false);
+
+        match &e.doc.shapes()[0] {
+            Shape::Counter { at, number, .. } => {
+                assert_eq!(*number, 1);
+                assert_eq!(*at, Pt::new(320.0, 280.0), "it follows the pointer");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Markers are picked up and moved like any other mark, but they have no
+    /// grips: a numbered series has to stay one size.
+    #[test]
+    fn a_marker_moves_but_does_not_resize() {
+        let mut e = editor();
+        e.apply(Item::Tool(Tool::Counter));
+        e.on_press(Point::new(300, 260));
+        e.on_release(Point::new(300, 260), false);
+
+        e.on_press(Point::new(300, 260));
+        assert!(e.is_moving_shape());
+        e.on_move(Point::new(330, 290), false);
+        e.on_release(Point::new(330, 290), false);
+        match &e.doc.shapes()[0] {
+            Shape::Counter { at, .. } => assert_eq!(*at, Pt::new(330.0, 290.0)),
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            e.doc.shapes()[0].handles().is_empty(),
+            "a marker must not offer grips to scale it"
+        );
+    }
+
+    fn numbers(e: &Editor) -> Vec<u32> {
+        e.doc
+            .shapes()
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Counter { number, .. } => Some(*number),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Double-clicking a label re-opens it instead of finishing the capture,

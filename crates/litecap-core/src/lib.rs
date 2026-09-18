@@ -8,6 +8,7 @@
 //! Platform code lives in `litecap-platform`; wiring and UI live in `litecap-app`.
 
 pub mod annotate;
+pub mod beautify;
 pub mod config;
 pub mod editor;
 pub mod frame;

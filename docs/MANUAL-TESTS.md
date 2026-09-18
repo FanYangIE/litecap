@@ -123,6 +123,49 @@ Compare-Object $before $after | Where-Object { $_.InputObject -like '*litecap*' 
 | H4 | Capture with a remote-desktop session attached | Works or fails cleanly; record which |
 | H5 | Corrupt the config file (random bytes), then start LiteCap | LiteCap starts, reports which lines it ignored, and the default hotkey still works |
 
+## I. Numbered markers, bent arrows, the backdrop, the pin's close button
+
+Added in 0.9.14. The macOS side has been driven end to end once — markers,
+a bent arrow, the backdrop, the colour copy, the pin's close button and the
+cancel button — but the overlay itself cannot be photographed (it sits at
+screen-saver level, so `screencapture` returns what is *under* it), which
+leaves every "does it look right" question below to a person.
+
+| # | Do this | Pass |
+|---|---|---|
+| I1 | Pick the numbered-marker tool, click three times | Discs reading 1, 2, 3, in the chosen colour, each with the digit centred in it |
+| I2 | Undo, then place another | The new one is a 3 again, not a 4 |
+| I3 | Place one, then drag it | It moves. There are **no** grips to scale it with |
+| I4 | Place ten or more | The disc does not grow when the number reaches two digits, and "10" still fits inside it |
+| I5 | Set the colour to white, then to near-black, placing one of each | The digit flips between black and white so it stays readable on both |
+| I6 | Place a marker with each of the three sizes | Three clearly different diameters |
+| I7 | Draw an arrow, then drag the grip in the middle of its shaft | The shaft bends and passes exactly through the pointer; the head stays at the tip and turns to follow the curve |
+| I8 | Drag that middle grip back onto the straight line | The arrow goes straight again |
+| I9 | Bend an arrow, then drag one of its ends | The bend is kept and the curve follows the moved end |
+| I10 | Bend an arrow, then click on the curve away from the chord | It is selected — the mark is grabbed where it is drawn, not where a straight one would be |
+| I11 | Turn on the backdrop button and copy | The pasted image is larger than the crop: padding all round, rounded corners, a soft shadow below |
+| I12 | Do the same with the button off | The bare crop, exactly as before |
+| I13 | Capture something mostly white, then something mostly dark, with the backdrop on | A light backdrop for the first and a dark one for the second, both keeping a hue from the capture |
+| I14 | With the backdrop on, use Save as, Pin, and Send to a device | All three get the same backdrop as Copy |
+| I15 | Watch the toolbar while switching the backdrop on and off | The button lights up and goes dark. Nothing on the overlay moves — the crop is unchanged |
+| I16 | Turn the backdrop on for a very large capture (a 5K display, full screen) | It completes without a visible stall |
+| I17 | Press C over a pixel while framing | The readout gains a tick before the colour value, and the clipboard has that value |
+| I18 | Move the pointer after I17 | The tick disappears |
+| I19 | Press Shift+C after I17 | The spelling switches and the tick is gone: it belonged to the copy that was taken |
+| I20 | Pin a capture, with the pointer away from it | No close button |
+| I21 | Move the pointer onto the pin | A dark disc with a white ✕ appears in its top-left corner, over the image |
+| I22 | Move the pointer off again | It disappears |
+| I23 | Press the ✕ | The pin closes. It must not move first |
+| I24 | Press and drag anywhere else on the pin, including the corner of the button's box outside its circle | The pin moves, and the button travels with it |
+| I25 | Zoom a pin down small (wheel, or `-`) | Below roughly 60 units square the button stops appearing; double-click, right-click and `Esc` still close it |
+| I26 | Zoom it back up | The button comes back, the same size as before — it does not scale with the pin |
+| I27 | Pin two captures, hover each in turn | Only the one under the pointer shows a button |
+| I28 | Put something on the clipboard, frame a capture, press the toolbar's ✕ | The overlay closes and the clipboard still holds what it did — no image, no text replaced |
+| I29 | Draw several marks, then press ✕ | The same: nothing is written anywhere, including no file |
+| I30 | After I28, take a capture normally | It works, and copies — cancelling leaves nothing behind |
+| I31 | Look at where ✕ sits | Immediately left of the green ✓, as the last pair in the row, and drawn in red |
+| I32 | Aim for ✓ and check what you pressed | The two are adjacent, so confirm the red/green difference is enough to tell them apart at a glance on both a light and a dark screenshot |
+
 ## M. macOS
 
 LiteCap.app must be built with `scripts/make-app-bundle.sh`; a bare `cargo build`

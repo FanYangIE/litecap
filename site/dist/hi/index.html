@@ -61,7 +61,7 @@
 <meta name="twitter:title" content="LiteCap — macOS और Windows के लिए स्क्रीनशॉट टूल">
 <meta name="twitter:description" content="macOS के मेनू बार और Windows के सूचना क्षेत्र में रहने वाला स्क्रीनशॉट औज़ार। सिस्टम के अपने API पर Rust में लिखा गया। न Electron, न खाता, न कोई अपलोड।">
 <meta name="twitter:image" content="https://litecap.app/og/hi.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"macOS के मेनू बार और Windows के सूचना क्षेत्र में रहने वाला स्क्रीनशॉट औज़ार। सिस्टम के अपने API पर Rust में लिखा गया। न Electron, न खाता, न कोई अपलोड।","url":"https://litecap.app/hi/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.13","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.13.dmg","https://litecap.app/updates/windows/LiteCap-0.9.13-setup.exe"],"image":"https://litecap.app/og/hi.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"macOS के मेनू बार और Windows के सूचना क्षेत्र में रहने वाला स्क्रीनशॉट औज़ार। सिस्टम के अपने API पर Rust में लिखा गया। न Electron, न खाता, न कोई अपलोड।","url":"https://litecap.app/hi/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.14","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.14.dmg","https://litecap.app/updates/windows/LiteCap-0.9.14-setup.exe"],"image":"https://litecap.app/og/hi.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{
   /* Neutrals carry a trace of the brand green rather than being flat grey,
@@ -271,12 +271,17 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           ऊपर निशान लगाइए</h3>
-        <p>आयत, दीर्घवृत्त, तीर, पेन, मोज़ेक और पाठ। आकृतियाँ बनाने के बाद भी बदली जा सकती हैं, और पूर्ववत तथा पुनः करना हर समय उपलब्ध है।</p>
+        <p>आयत, दीर्घवृत्त, तीर, पेन, मोज़ेक और पाठ। आकृतियाँ बनाने के बाद भी बदली जा सकती हैं, और पूर्ववत तथा पुनः करना हर समय उपलब्ध है। क्रमांकित मार्कर अपने आप गिनते जाते हैं।</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
+          पृष्ठभूमि पर</h3>
+        <p>हाशिये, गोल कोनों और हल्की छाया के साथ निर्यात करें। पृष्ठभूमि का रंग कैप्चर से ही लिया जाता है।</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
           स्क्रीन पर टाँक दीजिए</h3>
-        <p>काम करते हुए किसी कैप्चर को सबसे ऊपर तैरता छोड़ दीजिए। जहाँ चाहें खींच लीजिए, व्हील से ज़ूम कीजिए, हटाने के लिए डबल-क्लिक।</p>
+        <p>काम करते समय कैप्चर को सबसे ऊपर तैराए रखें। कहीं भी खींचें, पहिये से ज़ूम करें, कोने के ✕ से बंद करें।</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 7h15"/></svg>
@@ -332,7 +337,7 @@ footer a{color:var(--ink-dim)}
         <tr><td><kbd>⌘P</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>चयन को स्क्रीन पर टाँकें</td></tr>
         <tr><td>तीर कुंजियाँ</td><td>चयन को एक पिक्सेल खिसकाती हैं। <kbd>⌘</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd> दबाए रखने पर कोई किनारा बाहर, <kbd>Shift</kbd> पर भीतर आता है</td></tr>
         <tr><td><kbd>C</kbd></td><td>क्रॉसहेयर के नीचे का रंग कॉपी करती है। <kbd>Shift</kbd>+C हेक्स और RGB के बीच बदलता है</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>छोड़ दें। न कुछ कॉपी होता है, न कुछ लिखा जाता है</td></tr>
+        <tr><td><kbd>Esc</kbd> / <kbd>✕</kbd></td><td>छोड़ दें। न कुछ कॉपी होता है, न कुछ लिखा जाता है</td></tr>
       </tbody>
     </table>
     </div>
@@ -345,14 +350,14 @@ footer a{color:var(--ink-dim)}
       <div class="dlcard" id="card-mac">
         <h3>macOS</h3>
         <p class="meta">Universal · Apple silicon और Intel · macOS 13 या उसके बाद</p>
-        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.13.dmg">.dmg डाउनलोड करें</a>
-        <p class="hint"><bdi dir="ltr">906&nbsp;KB</bdi></p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.14.dmg">.dmg डाउनलोड करें</a>
+        <p class="hint"><bdi dir="ltr">919&nbsp;KB</bdi></p>
       </div>
       <div class="dlcard" id="card-win">
         <h3>Windows</h3>
         <p class="meta">64-बिट · Windows 10 और 11</p>
-        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.13-setup.exe">.exe डाउनलोड करें</a>
-        <p class="hint"><bdi dir="ltr">409&nbsp;KB</bdi> · इंस्टॉलर, व्यवस्थापक अधिकार की ज़रूरत नहीं</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.14-setup.exe">.exe डाउनलोड करें</a>
+        <p class="hint"><bdi dir="ltr">415&nbsp;KB</bdi> · इंस्टॉलर, व्यवस्थापक अधिकार की ज़रूरत नहीं</p>
       </div>
     </div>
 
@@ -406,7 +411,7 @@ footer a{color:var(--ink-dim)}
 
 <footer>
   <div class="wrap fl">
-    <span>LiteCap 0.9.13</span>
+    <span>LiteCap 0.9.14</span>
     <span>·</span>
     <span>MIT या Apache-2.0</span>
     <span>·</span>
@@ -431,11 +436,11 @@ footer a{color:var(--ink-dim)}
   if (mac) {
     document.getElementById('card-mac').classList.add('match');
     os.textContent = 'macOS के लिए';
-    primary.href = '/updates/macos/LiteCap-0.9.13.dmg';
+    primary.href = '/updates/macos/LiteCap-0.9.14.dmg';
   } else if (win) {
     document.getElementById('card-win').classList.add('match');
     os.textContent = 'Windows के लिए';
-    primary.href = '/updates/windows/LiteCap-0.9.13-setup.exe';
+    primary.href = '/updates/windows/LiteCap-0.9.14-setup.exe';
   }
 })();
 </script>

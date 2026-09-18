@@ -106,6 +106,12 @@ struct OverlayState {
     hovered: Option<Item>,
     /// How the magnifier spells the colour it is sampling.
     colour_format: litecap_core::loupe::ColourFormat,
+    /// Whether the colour now under the crosshair has just been copied.
+    ///
+    /// Cleared by the next pointer move rather than by a timer: the tick
+    /// belongs to the pixel it was taken from, and moving off that pixel is
+    /// exactly when it stops being true.
+    colour_copied: bool,
 }
 
 impl OverlayState {
@@ -293,6 +299,7 @@ pub(crate) fn select_region(
         *active.borrow_mut() = Some(OverlayState {
             hovered: None,
             colour_format: litecap_core::loupe::ColourFormat::default(),
+            colour_copied: false,
             frame,
             screens,
             phase: Phase::Selecting(Selection::new(bounds).with_windows(windows)),
@@ -653,12 +660,14 @@ fn handle_event(event: &NSEvent, mtm: MainThreadMarker) -> bool {
                 s.hovered = now;
                 changed
             });
+            // Moving off the sampled pixel retires the copy acknowledgement.
+            let tick_cleared = with_state(|s| std::mem::take(&mut s.colour_copied));
             update_cursor(at);
             let idle = matches!(action, EditAction::Idle);
             after(action, mtm);
             // A redraw per pointer sample would be wasteful; only the frames
             // where the label actually appears or changes need one.
-            if hover_changed && idle {
+            if (hover_changed || tick_cleared) && idle {
                 invalidate(mtm);
             }
             true
@@ -767,10 +776,11 @@ fn update_cursor(at: Point) {
         Some(Gesture::TypeText) => NSCursor::IBeamCursor(),
         Some(Gesture::ResizeCrop(grip)) => frame(grip),
         Some(Gesture::ReshapeMark(ShapeHandle::Grip(grip))) => frame(grip),
-        // An arrow's ends are placed, not resized.
-        Some(Gesture::ReshapeMark(ShapeHandle::Start | ShapeHandle::End)) => {
-            NSCursor::crosshairCursor()
-        }
+        // An arrow's ends are placed, not resized, and its middle grip is
+        // dragged to wherever the shaft should pass through.
+        Some(Gesture::ReshapeMark(
+            ShapeHandle::Start | ShapeHandle::End | ShapeHandle::Bend,
+        )) => NSCursor::crosshairCursor(),
         Some(Gesture::GrabMark) => NSCursor::openHandCursor(),
         // The same two gestures whether the button is down or not, so the
         // hand has to say which: open offers, closed is holding.
@@ -920,6 +930,7 @@ fn key_action(state: &mut OverlayState, key: u16, flags: NSEventModifierFlags) -
             // Cycle rather than copy, and repaint: the readout is how the
             // user sees which spelling the next C will give them.
             state.colour_format = state.colour_format.next();
+            state.colour_copied = false;
             return EditAction::Redraw;
         }
         let sampled = state
@@ -927,7 +938,12 @@ fn key_action(state: &mut OverlayState, key: u16, flags: NSEventModifierFlags) -
             .and_then(|cursor| state.frame.sample(cursor));
         if let Some(bgra) = sampled {
             let text = litecap_core::loupe::colour_label_as(bgra, state.colour_format);
-            let _ = super::clipboard::copy_text(&text);
+            if super::clipboard::copy_text(&text).is_ok() {
+                // Acknowledged in the readout the user is already reading,
+                // and only on a copy that actually happened.
+                state.colour_copied = true;
+                return EditAction::Redraw;
+            }
         }
         return EditAction::Idle;
     }
@@ -1023,7 +1039,11 @@ fn commit(ending: Ending) {
             return;
         };
         let region = editor.region;
-        let image = render::compose(&state.frame, &editor.doc, region);
+        // The backdrop is applied to the finished picture rather than drawn
+        // into the overlay, so every way out of the editor -- copy, save, pin,
+        // send -- gets the same result.
+        let image = render::compose(&state.frame, &editor.doc, region)
+            .map(|image| crate::finish_export(image, editor.beautify));
 
         state.outcome = Some(OverlayOutcome {
             region: Some(region),
@@ -1298,8 +1318,11 @@ fn draw_screen(state: &OverlayState, index: usize) {
             screen.bounds,
             cursor,
             state.desktop,
-            state.frame.sample(cursor),
-            state.colour_format,
+            litecap_core::loupe::Readout {
+                sample: state.frame.sample(cursor),
+                format: state.colour_format,
+                copied: state.colour_copied,
+            },
         );
     }
 

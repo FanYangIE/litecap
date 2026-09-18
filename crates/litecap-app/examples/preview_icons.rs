@@ -117,19 +117,26 @@ fn draw(item: Item, canvas: &mut Canvas, ox: f64, oy: f64, size: f64) {
                 let c = [map([0.3, 0.2]), map([0.7, 0.2]), map([0.7, 0.8]), map([0.3, 0.8])];
                 canvas.polyline(&[c[0], c[1], c[2], c[3], c[0]], stroke);
             }
+            Path::GlyphBox(_, [x, y, w, h]) => {
+                let c = [map([x, y]), map([x + w, y]), map([x + w, y + h]), map([x, y + h])];
+                canvas.polyline(&[c[0], c[1], c[2], c[3], c[0]], stroke);
+            }
         }
     }
 }
 
 fn main() {
     let items = [
+        Item::Cancel,
         Item::Tool(Tool::Rect),
         Item::Tool(Tool::Ellipse),
         Item::Tool(Tool::Arrow),
         Item::Tool(Tool::Pen),
         Item::Tool(Tool::Mosaic),
+        Item::Tool(Tool::Counter),
         Item::Tool(Tool::Text),
         Item::Undo,
+        Item::Beautify,
         Item::Send,
         Item::Save,
         Item::Copy,

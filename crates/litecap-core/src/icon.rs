@@ -420,6 +420,13 @@ pub enum Path {
     Cell([f64; 4]),
     /// A character from the system font, centred.
     Glyph(char),
+    /// A character from the system font, centred in a box of its own and
+    /// sized to it.
+    ///
+    /// [`Path::Glyph`] fills the whole button, which is what the T wants. A
+    /// digit inside a ring wants the opposite: the ring is the icon, and the
+    /// digit has to stay clear of it at every size.
+    GlyphBox(char, [f64; 4]),
 }
 
 /// Points along a circular arc, in the unit box.
@@ -456,6 +463,12 @@ fn head(tip: [f64; 2], dx: f64, dy: f64, length: f64, half: f64) -> Vec<[f64; 2]
 /// they represent, not from a fixed shape.
 pub fn toolbar_icon(item: Item) -> Vec<Path> {
     match item {
+        // A plain cross, the same mark the pin's close button carries, so
+        // "this throws it away" looks the same wherever it appears.
+        Item::Cancel => vec![
+            Path::Stroke(vec![[0.18, 0.18], [0.82, 0.82]]),
+            Path::Stroke(vec![[0.18, 0.82], [0.82, 0.18]]),
+        ],
         Item::Tool(Tool::Rect) => vec![Path::Rect([0.10, 0.16, 0.80, 0.68])],
         Item::Tool(Tool::Ellipse) => vec![Path::Ellipse([0.10, 0.16, 0.80, 0.68])],
         Item::Tool(Tool::Arrow) => {
@@ -504,6 +517,22 @@ pub fn toolbar_icon(item: Item) -> Vec<Path> {
             cells
         }
         Item::Tool(Tool::Text) => vec![Path::Glyph('T')],
+        Item::Tool(Tool::Counter) => {
+            // A ring with a 1 in it: what the tool puts on the picture, and
+            // the same thing every other editor draws for this.
+            vec![
+                Path::Ellipse([0.09, 0.13, 0.82, 0.74]),
+                Path::GlyphBox('1', [0.30, 0.28, 0.40, 0.44]),
+            ]
+        }
+        Item::Beautify => {
+            // A filled picture inset in an empty frame: the margin is the
+            // whole feature, so the icon is mostly margin.
+            vec![
+                Path::Rect([0.08, 0.14, 0.84, 0.72]),
+                Path::Cell([0.26, 0.32, 0.48, 0.36]),
+            ]
+        }
         Item::Undo => {
             // A three-quarter turn anticlockwise with a head on the leading
             // end, sized like the arrow tool's so the two read as the same
@@ -587,7 +616,15 @@ mod toolbar_icon_tests {
     /// went uncovered: adding a button and forgetting one of them is silent.
     fn drawn_items() -> Vec<Item> {
         let mut items: Vec<Item> = Tool::ALL.iter().map(|t| Item::Tool(*t)).collect();
-        items.extend([Item::Undo, Item::Pin, Item::Send, Item::Save, Item::Copy]);
+        items.push(Item::Cancel);
+        items.extend([
+            Item::Undo,
+            Item::Beautify,
+            Item::Pin,
+            Item::Send,
+            Item::Save,
+            Item::Copy,
+        ]);
         items
     }
 
@@ -597,6 +634,9 @@ mod toolbar_icon_tests {
             Path::Rect(r) | Path::Ellipse(r) | Path::Cell(r) => {
                 vec![[r[0], r[1]], [r[0] + r[2], r[1] + r[3]]]
             }
+            // The box is the icon's footprint, so it gets checked for
+            // staying inside the button like any other shape.
+            Path::GlyphBox(_, r) => vec![[r[0], r[1]], [r[0] + r[2], r[1] + r[3]]],
             Path::Glyph(_) => Vec::new(),
         }
     }

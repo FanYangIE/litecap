@@ -23,7 +23,7 @@ use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGContext, CGImage, CGInterpolationQuality, CGLineCap, CGLineJoin};
 use objc2_foundation::{NSDictionary, NSString};
 
-use litecap_core::annotate::{Document, Pt, Rgba, Shape, Style};
+use litecap_core::annotate::{self, Document, Pt, Rgba, Shape, Style};
 use litecap_core::editor::{handles, Editor, SHAPE_GRIP};
 use litecap_core::frame::Frame;
 use litecap_core::geom::Point;
@@ -81,6 +81,11 @@ const LABEL_SIZE: f64 = 12.0;
 
 /// Selection border colour, matching the tray glyph.
 const BORDER: Rgba = Rgba::rgb(0x2E, 0x9E, 0x4A);
+/// The cross that throws the capture away.
+///
+/// Red because it sits right beside the green tick: they are one pair with
+/// opposite meanings, and colour is what separates them at a glance.
+const PANEL_DISCARD: Rgba = Rgba::rgb(0xD9, 0x3B, 0x36);
 const HANDLE_FILL: Rgba = Rgba::rgb(0xFF, 0xFF, 0xFF);
 /// The outline of a mark's grip. Near-black rather than the crop's green, so
 /// the two kinds of grip cannot be mistaken for each other.
@@ -288,7 +293,12 @@ fn draw_shape(ctx: &CGContext, shape: &Shape, region: Rect, mosaic: Option<&Mosa
             prepare_stroke(ctx, *style);
             CGContext::stroke_ellipse_in_rect(Some(ctx), bounds_of(*a, *b));
         }
-        Shape::Arrow { from, to, style } => draw_arrow(ctx, *from, *to, *style),
+        Shape::Arrow {
+            from,
+            to,
+            bend,
+            style,
+        } => draw_arrow(ctx, *from, *to, *bend, *style),
         Shape::Pen { points, style } => {
             prepare_stroke(ctx, *style);
             stroke_polyline(ctx, points);
@@ -302,6 +312,7 @@ fn draw_shape(ctx: &CGContext, shape: &Shape, region: Rect, mosaic: Option<&Mosa
                 draw_mosaic(ctx, points, *width, region, image);
             }
         }
+        Shape::Counter { at, number, style } => draw_counter(ctx, *at, *number, *style),
         Shape::Text {
             at,
             text,
@@ -336,23 +347,29 @@ fn stroke_polyline(ctx: &CGContext, points: &[Pt]) {
     CGContext::stroke_path(Some(ctx));
 }
 
-/// A line with a solid triangular head, sized from the stroke weight.
-fn draw_arrow(ctx: &CGContext, from: Pt, to: Pt, style: Style) {
+/// A shaft with a solid triangular head, sized from the stroke weight.
+///
+/// The shaft is a polyline so that a straight arrow and a bent one are drawn
+/// by the same code: `arrow_path` gives two points for the first and a
+/// sampled curve for the second.
+fn draw_arrow(ctx: &CGContext, from: Pt, to: Pt, bend: Option<Pt>, style: Style) {
     let width = style.stroke_width();
-    let length = from.distance_to(to);
+    let path = annotate::arrow_path(from, to, bend);
+    let length: f64 = path.windows(2).map(|p| p[0].distance_to(p[1])).sum();
     if length < 0.5 {
         return;
     }
     let head = (width * 4.0).min(length * 0.6).max(width * 2.0);
-    let (dx, dy) = ((to.x - from.x) / length, (to.y - from.y) / length);
     // Stop the shaft short of the head so the two do not overlap and thicken.
-    let base = Pt::new(to.x - dx * head, to.y - dy * head);
+    let shaft = annotate::trim_end(&path, head);
+    // The head points along the last of the shaft, which on a bent arrow is
+    // the tangent of the curve rather than the line between its ends.
+    let base = *shaft.last().unwrap_or(&from);
+    let span = base.distance_to(to).max(f64::EPSILON);
+    let (dx, dy) = ((to.x - base.x) / span, (to.y - base.y) / span);
 
     prepare_stroke(ctx, style);
-    CGContext::begin_path(Some(ctx));
-    CGContext::move_to_point(Some(ctx), from.x, from.y);
-    CGContext::add_line_to_point(Some(ctx), base.x, base.y);
-    CGContext::stroke_path(Some(ctx));
+    stroke_polyline(ctx, &shaft);
 
     let half = head * 0.45;
     CGContext::begin_path(Some(ctx));
@@ -389,6 +406,34 @@ fn draw_mosaic(ctx: &CGContext, points: &[Pt], width: f64, region: Rect, mosaic:
     draw_image(ctx, mosaic, region);
 
     CGContext::restore_g_state(Some(ctx));
+}
+
+/// A filled disc with its number in the middle.
+///
+/// The digit is drawn in whichever of black or white stays readable on the
+/// disc, so the marker works with the white and near-black ends of the palette
+/// as well as the colours in between.
+fn draw_counter(ctx: &CGContext, at: Pt, number: u32, style: Style) {
+    let diameter = style.counter_diameter();
+    let r = diameter / 2.0;
+    set_fill(ctx, style.color, 1.0);
+    CGContext::fill_ellipse_in_rect(
+        Some(ctx),
+        CGRect::new(
+            CGPoint::new(at.x - r, at.y - r),
+            CGSize::new(diameter, diameter),
+        ),
+    );
+    // Proportional to the disc rather than to the font-size table: the disc is
+    // what the digit has to fit inside, and both come from the same weight.
+    draw_glyph(
+        ctx,
+        &number.to_string(),
+        at.x,
+        at.y,
+        diameter * 0.58,
+        style.color.contrasting(),
+    );
 }
 
 /// `size` is what [`measure_text`] returned when the string was typed. Using
@@ -617,6 +662,9 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
         // choice the user has not made.
         Item::Color(index) => litecap_core::annotate::PALETTE[index] == editor.style.color,
         Item::Weight(index) => index == editor.style.weight,
+        // A toggle, so its own lit state is the only thing that says the
+        // export will differ from what the overlay shows.
+        Item::Beautify => editor.beautify,
         _ => false,
     };
 
@@ -631,6 +679,8 @@ fn draw_button(ctx: &CGContext, button: &Button, editor: &Editor) {
         HANDLE_FILL
     } else if matches!(button.item, Item::Copy) {
         BORDER
+    } else if matches!(button.item, Item::Cancel) {
+        PANEL_DISCARD
     } else {
         PANEL_FG
     };
@@ -764,6 +814,11 @@ fn draw_icon(ctx: &CGContext, paths: &[icon::Path], area: RectF, ink: Rgba) {
                 let (cx, cy) = area.centre();
                 draw_glyph(ctx, &c.to_string(), cx, cy, area.height * 1.3, ink);
             }
+            icon::Path::GlyphBox(c, b) => {
+                let box_ = map_rect(b);
+                let (cx, cy) = (box_.x + box_.width / 2.0, box_.y + box_.height / 2.0);
+                draw_glyph(ctx, &c.to_string(), cx, cy, box_.height * 1.3, ink);
+            }
         }
     }
 }
@@ -834,8 +889,7 @@ pub(crate) fn draw_loupe(
     screen: Rect,
     cursor: Point,
     desktop: Rect,
-    sample: Option<[u8; 4]>,
-    format: loupe::ColourFormat,
+    readout: loupe::Readout,
 ) {
     let frame = loupe::frame(cursor, desktop);
     // Each screen draws its own share of the overlay; skip the ones the
@@ -926,7 +980,7 @@ pub(crate) fn draw_loupe(
     let strip = loupe::readout(frame);
     let style = Style::default();
     let mut text_x = strip.x as f64 + 8.0;
-    if let Some(bgra) = sample {
+    if let Some(bgra) = readout.sample {
         let swatch = RectF::new(text_x, strip.y as f64 + 7.0, 10.0, 10.0);
         set_fill(ctx, Rgba::rgb(bgra[2], bgra[1], bgra[0]), 1.0);
         CGContext::fill_rect(Some(ctx), rectf(swatch));
@@ -935,14 +989,7 @@ pub(crate) fn draw_loupe(
         CGContext::stroke_rect(Some(ctx), rectf(swatch));
         text_x += 15.0;
     }
-    let label = match sample {
-        Some(bgra) => format!(
-            "{}  {}",
-            loupe::position_label(cursor),
-            loupe::colour_label_as(bgra, format)
-        ),
-        None => loupe::position_label(cursor),
-    };
+    let label = readout.label(cursor);
     draw_label(ctx, &label, text_x, strip.y as f64 + 4.0, style, TOOLBAR_FG);
 }
 
@@ -1125,6 +1172,153 @@ mod tests {
         );
     }
 
+    /// The disc is filled in the chosen colour and stays inside its diameter.
+    ///
+    /// The digit itself is not asserted on, for the same reason the text tool
+    /// is not: drawing a string is AppKit's job and wants the main thread.
+    #[test]
+    fn a_numbered_marker_fills_a_disc_of_the_style_size() {
+        let bounds = Rect::new(0, 0, 200, 120);
+        let frame = checkerboard(bounds, 200);
+        let region = Rect::new(0, 0, 200, 120);
+        let plain = compose(&frame, &Document::default(), region).expect("plain render");
+
+        let style = Style::default();
+        let radius = style.counter_diameter() / 2.0;
+        let mut doc = Document::default();
+        doc.push(Shape::Counter {
+            at: Pt::new(100.0, 60.0),
+            number: 1,
+            style,
+        });
+        let drawn = compose(&frame, &doc, region).expect("annotated render");
+        let px = |v: f64| (v * 2.0) as u32;
+
+        // Inside the disc but clear of the digit: the palette colour, solid.
+        let ink = drawn
+            .pixel(px(100.0 - radius * 0.7), px(60.0))
+            .expect("disc pixel");
+        assert_eq!(
+            [ink[2], ink[1], ink[0]],
+            [PALETTE[0].r, PALETTE[0].g, PALETTE[0].b],
+            "the disc is not the selected colour"
+        );
+
+        // Just outside it, the picture is untouched.
+        assert!(
+            !changed(&plain, &drawn, px(100.0 + radius + 4.0), px(60.0)),
+            "the marker painted outside its diameter"
+        );
+    }
+
+    /// A bent arrow is drawn along its curve, which is the whole point of the
+    /// middle grip: the shaft has to leave the straight line between the ends.
+    #[test]
+    fn a_bent_arrow_is_drawn_along_its_curve() {
+        let bounds = Rect::new(0, 0, 200, 120);
+        let frame = checkerboard(bounds, 200);
+        let region = Rect::new(0, 0, 200, 120);
+        let plain = compose(&frame, &Document::default(), region).expect("plain render");
+
+        let (from, to) = (Pt::new(20.0, 60.0), Pt::new(180.0, 60.0));
+        let apex = Pt::new(100.0, 20.0);
+        let mut doc = Document::default();
+        doc.push(Shape::Arrow {
+            from,
+            to,
+            bend: Some(litecap_core::annotate::control_through(from, to, apex)),
+            style: Style::default(),
+        });
+        let drawn = compose(&frame, &doc, region).expect("annotated render");
+        let px = |v: f64| (v * 2.0) as u32;
+
+        assert!(
+            changed(&plain, &drawn, px(apex.x), px(apex.y)),
+            "nothing was drawn at the top of the curve"
+        );
+        assert!(
+            !changed(&plain, &drawn, px(100.0), px(60.0)),
+            "the shaft still runs along the straight line between the ends"
+        );
+        // The head is still at the tip. It is checked over an area rather
+        // than at a point: the head of a bent arrow is tilted to the tangent
+        // of the curve, so it does not sit on the line between the two ends.
+        let tip = changed_ratio(&plain, &drawn, px(168.0), px(48.0), px(182.0), px(62.0));
+        assert!(tip > 0.15, "the head left the end of the arrow: {tip}");
+    }
+
+    /// The switch has to reach the exported picture, not just the button: the
+    /// backdrop is applied after composing, on the path every way out of the
+    /// editor shares.
+    #[test]
+    fn the_backdrop_switch_changes_what_is_exported() {
+        let bounds = Rect::new(0, 0, 200, 120);
+        let frame = checkerboard(bounds, 200);
+        let region = Rect::new(20, 20, 160, 80);
+        let plain = compose(&frame, &Document::default(), region).expect("render");
+        let (w, h) = (plain.width(), plain.height());
+
+        let off = crate::finish_export(plain.clone(), false);
+        assert_eq!((off.width(), off.height()), (w, h), "off must change nothing");
+
+        let on = crate::finish_export(plain, true);
+        let m = litecap_core::beautify::Metrics::for_size(w, h);
+        assert_eq!((on.width(), on.height()), m.output_size(w, h));
+    }
+
+    /// The two ways out of the editor sit next to each other, so the only
+    /// thing keeping them apart is the colour. Rendered for real rather than
+    /// asserted on the palette constants, because what matters is the pixels
+    /// that reach the screen.
+    #[test]
+    fn the_cancel_cross_is_red_and_the_tick_beside_it_is_green() {
+        use litecap_core::toolbar::{self, Item};
+
+        let editor = Editor::new(Rect::new(0, 0, 400, 200), Rect::new(0, 0, 1000, 800));
+        let layout = toolbar::layout(None, true);
+        let (w, h) = (
+            layout.width.ceil() as usize + 8,
+            layout.height.ceil() as usize + 8,
+        );
+        let (context, pixels) = super::super::cg::owned_bitmap_context(w, h).expect("context");
+        draw_toolbar(&context, &layout, Rect::new(0, 0, w as i32, h as i32), &editor);
+        let image = super::super::cg::finish_bitmap(context, w, h, pixels).expect("bitmap");
+
+        // The strongest ink inside a button, which for these two is the mark.
+        let boldest = |item: Item| {
+            let r = layout
+                .buttons
+                .iter()
+                .find(|b| b.item == item)
+                .expect("button")
+                .rect;
+            let mut best = ([0u8; 3], 0i32);
+            for y in r.y as u32..(r.y + r.height) as u32 {
+                for x in r.x as u32..(r.x + r.width) as u32 {
+                    let Some(px) = image.pixel(x, y) else { continue };
+                    let (r8, g8, b8) = (px[2] as i32, px[1] as i32, px[0] as i32);
+                    // How far this pixel is from grey, in either direction.
+                    let cast = (r8 - g8).abs().max((g8 - b8).abs());
+                    if cast > best.1 {
+                        best = ([px[2], px[1], px[0]], cast);
+                    }
+                }
+            }
+            best.0
+        };
+
+        let cancel = boldest(Item::Cancel);
+        assert!(
+            cancel[0] > 150 && cancel[1] < 110 && cancel[2] < 110,
+            "the cancel cross is not red: {cancel:?}"
+        );
+        let copy = boldest(Item::Copy);
+        assert!(
+            copy[1] > 110 && copy[0] < 110,
+            "the tick is not green: {copy:?}"
+        );
+    }
+
     #[test]
     fn a_mosaic_stroke_flattens_only_what_it_covers() {
         let bounds = Rect::new(0, 0, 200, 120);
@@ -1167,7 +1361,7 @@ mod tests {
             .iter()
             .map(|t| Item::Tool(*t))
             .collect();
-        items.extend([Item::Undo, Item::Save, Item::Copy]);
+        items.extend([Item::Cancel, Item::Undo, Item::Beautify, Item::Save, Item::Copy]);
 
         const SIDE: usize = 40;
         for item in items {
@@ -1263,8 +1457,10 @@ mod tests {
             bounds,
             cursor,
             bounds,
-            frame.sample(cursor),
-            loupe::ColourFormat::default(),
+            loupe::Readout {
+                sample: frame.sample(cursor),
+                ..loupe::Readout::default()
+            },
         );
         let out = super::super::cg::finish_bitmap(context, width, height, pixels).expect("bitmap");
 

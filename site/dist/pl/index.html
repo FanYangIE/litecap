@@ -61,7 +61,7 @@
 <meta name="twitter:title" content="LiteCap — zrzuty ekranu dla macOS i Windows">
 <meta name="twitter:description" content="Narzędzie do zrzutów ekranu mieszkające na pasku menu macOS i w obszarze powiadomień Windows. Napisane w Ruście na natywnych API. Bez Electrona, bez konta, bez wysyłania.">
 <meta name="twitter:image" content="https://litecap.app/og/pl.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Narzędzie do zrzutów ekranu mieszkające na pasku menu macOS i w obszarze powiadomień Windows. Napisane w Ruście na natywnych API. Bez Electrona, bez konta, bez wysyłania.","url":"https://litecap.app/pl/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.13","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.13.dmg","https://litecap.app/updates/windows/LiteCap-0.9.13-setup.exe"],"image":"https://litecap.app/og/pl.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"Narzędzie do zrzutów ekranu mieszkające na pasku menu macOS i w obszarze powiadomień Windows. Napisane w Ruście na natywnych API. Bez Electrona, bez konta, bez wysyłania.","url":"https://litecap.app/pl/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.14","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.14.dmg","https://litecap.app/updates/windows/LiteCap-0.9.14-setup.exe"],"image":"https://litecap.app/og/pl.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{
   /* Neutrals carry a trace of the brand green rather than being flat grey,
@@ -271,12 +271,17 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           Opisz zrzut</h3>
-        <p>Prostokąt, elipsa, strzałka, ołówek, mozaika i tekst. Kształty pozostają edytowalne po narysowaniu, cofanie i ponawianie w każdej chwili.</p>
+        <p>Prostokąt, elipsa, strzałka, ołówek, mozaika i tekst. Kształty pozostają edytowalne po narysowaniu, cofanie i ponawianie w każdej chwili. Numerowane znaczniki same zwiększają numer.</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
+          Na tle</h3>
+        <p>Eksport z marginesem, zaokrąglonymi rogami i miękkim cieniem. Kolor tła pochodzi z samego zrzutu.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
           Przypnij do ekranu</h3>
-        <p>Zostaw zrzut na wierzchu i pracuj dalej. Przeciągnij go gdziekolwiek, powiększaj kółkiem, zamknij dwukliknięciem.</p>
+        <p>Zrzut zostaje na wierzchu, gdy pracujesz. Przeciągaj, powiększaj kółkiem, zamknij znakiem ✕ w rogu.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 7h15"/></svg>
@@ -332,7 +337,7 @@ footer a{color:var(--ink-dim)}
         <tr><td><kbd>⌘P</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Przypiąć zaznaczenie do ekranu</td></tr>
         <tr><td>strzałki</td><td>Przesuwają zaznaczenie o piksel. Z <kbd>⌘</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd> krawędź wychodzi na zewnątrz, z <kbd>Shift</kbd> cofa się do środka</td></tr>
         <tr><td><kbd>C</kbd></td><td>Kopiuje kolor spod krzyżyka. <kbd>Shift</kbd>+C przełącza szesnastkowy i RGB</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>Zrezygnuj. Nic nie zostaje skopiowane ani zapisane</td></tr>
+        <tr><td><kbd>Esc</kbd> / <kbd>✕</kbd></td><td>Zrezygnuj. Nic nie zostaje skopiowane ani zapisane</td></tr>
       </tbody>
     </table>
     </div>
@@ -345,14 +350,14 @@ footer a{color:var(--ink-dim)}
       <div class="dlcard" id="card-mac">
         <h3>macOS</h3>
         <p class="meta">Universal · Apple silicon i Intel · macOS 13 lub nowszy</p>
-        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.13.dmg">Pobierz .dmg</a>
-        <p class="hint"><bdi dir="ltr">906&nbsp;KB</bdi></p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.14.dmg">Pobierz .dmg</a>
+        <p class="hint"><bdi dir="ltr">919&nbsp;KB</bdi></p>
       </div>
       <div class="dlcard" id="card-win">
         <h3>Windows</h3>
         <p class="meta">64-bitowy · Windows 10 i 11</p>
-        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.13-setup.exe">Pobierz .exe</a>
-        <p class="hint"><bdi dir="ltr">409&nbsp;KB</bdi> · instalator, bez uprawnień administratora</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.14-setup.exe">Pobierz .exe</a>
+        <p class="hint"><bdi dir="ltr">415&nbsp;KB</bdi> · instalator, bez uprawnień administratora</p>
       </div>
     </div>
 
@@ -406,7 +411,7 @@ footer a{color:var(--ink-dim)}
 
 <footer>
   <div class="wrap fl">
-    <span>LiteCap 0.9.13</span>
+    <span>LiteCap 0.9.14</span>
     <span>·</span>
     <span>MIT lub Apache-2.0</span>
     <span>·</span>
@@ -431,11 +436,11 @@ footer a{color:var(--ink-dim)}
   if (mac) {
     document.getElementById('card-mac').classList.add('match');
     os.textContent = 'dla macOS';
-    primary.href = '/updates/macos/LiteCap-0.9.13.dmg';
+    primary.href = '/updates/macos/LiteCap-0.9.14.dmg';
   } else if (win) {
     document.getElementById('card-win').classList.add('match');
     os.textContent = 'dla Windows';
-    primary.href = '/updates/windows/LiteCap-0.9.13-setup.exe';
+    primary.href = '/updates/windows/LiteCap-0.9.14-setup.exe';
   }
 })();
 </script>

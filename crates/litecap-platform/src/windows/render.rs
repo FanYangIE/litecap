@@ -15,7 +15,9 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::Graphics::GdiPlus::PointF;
 
-use litecap_core::annotate::{Document, Pt, Rgba, Shape, ShapeHandle, Style, PALETTE, WEIGHTS};
+use litecap_core::annotate::{
+    self, Document, Pt, Rgba, Shape, ShapeHandle, Style, PALETTE, WEIGHTS,
+};
 use litecap_core::editor::{handles, Editor, SHAPE_GRIP};
 use litecap_core::frame::Frame;
 use litecap_core::geom::{Point, Rect, RectF};
@@ -47,6 +49,9 @@ const PANEL_LINE: Rgba = Rgba::rgb(0x8E, 0x8E, 0x96);
 /// The tick next to Copy: the dark toolbar's bright green would disappear
 /// against a pale panel.
 const PANEL_DONE: Rgba = Rgba::rgb(0x2E, 0x9E, 0x4A);
+/// The cross that throws the capture away -- red, because it sits beside the
+/// green tick and colour is what tells the pair apart.
+const PANEL_DISCARD: Rgba = Rgba::rgb(0xD9, 0x3B, 0x36);
 
 /// Turns desktop units into client pixels for one overlay window.
 #[derive(Debug, Clone, Copy)]
@@ -116,7 +121,12 @@ fn draw_shape(canvas: &Canvas, origin: Origin, shape: &Shape) {
                 canvas.ellipse(&pen, x, y, w, h);
             }
         }
-        Shape::Arrow { from, to, style } => draw_arrow(canvas, origin, *from, *to, *style),
+        Shape::Arrow {
+            from,
+            to,
+            bend,
+            style,
+        } => draw_arrow(canvas, origin, *from, *to, *bend, *style),
         Shape::Pen { points, style } => {
             if let Some(pen) = Pen::new(style.color, style.stroke_width() as f32) {
                 let path: Vec<PointF> = points.iter().map(|p| origin.pt(*p)).collect();
@@ -126,6 +136,7 @@ fn draw_shape(canvas: &Canvas, origin: Origin, shape: &Shape) {
         // The mosaic's pixels are blitted by the overlay before this runs;
         // there is nothing vector about them.
         Shape::Mosaic { .. } => {}
+        Shape::Counter { at, number, style } => draw_counter(canvas, origin, *at, *number, *style),
         Shape::Text {
             at, text, style, ..
         } => {
@@ -139,22 +150,63 @@ fn draw_shape(canvas: &Canvas, origin: Origin, shape: &Shape) {
     }
 }
 
+/// A filled disc with its number in the middle -- the same construction as the
+/// macOS side, down to the proportions, so a numbered series looks the same on
+/// both platforms.
+fn draw_counter(canvas: &Canvas, origin: Origin, at: Pt, number: u32, style: Style) {
+    let diameter = style.counter_diameter();
+    let r = diameter / 2.0;
+    let Some(brush) = Brush::new(style.color) else {
+        return;
+    };
+    canvas.fill_ellipse(
+        &brush,
+        origin.x(at.x - r),
+        origin.y(at.y - r),
+        diameter as f32,
+        diameter as f32,
+    );
+    let label = number.to_string();
+    let Some(font) = Font::new("Segoe UI", (diameter * 0.58) as f32) else {
+        return;
+    };
+    let Some(ink) = Brush::new(style.color.contrasting()) else {
+        return;
+    };
+    // Measured rather than offset by half the font size: GDI+ lays a string
+    // out inside a box taller than the glyphs, and centring on the nominal
+    // size puts the digit low in the disc.
+    let (w, h) = canvas.measure(&label, &font);
+    canvas.text(
+        &label,
+        &font,
+        &ink,
+        origin.x(at.x) - w / 2.0,
+        origin.y(at.y) - h / 2.0,
+    );
+}
+
 /// The shaft, then a filled head — the same construction as the macOS side, so
 /// an arrow drawn on one platform looks like an arrow drawn on the other.
-fn draw_arrow(canvas: &Canvas, origin: Origin, from: Pt, to: Pt, style: Style) {
+fn draw_arrow(canvas: &Canvas, origin: Origin, from: Pt, to: Pt, bend: Option<Pt>, style: Style) {
     let width = style.stroke_width();
-    let (dx, dy) = (to.x - from.x, to.y - from.y);
-    let length = dx.hypot(dy);
+    let path = annotate::arrow_path(from, to, bend);
+    let length: f64 = path.windows(2).map(|p| p[0].distance_to(p[1])).sum();
     if length < 0.5 {
         return;
     }
-    let (ux, uy) = (dx / length, dy / length);
     let head = (width * 3.2).min(length * 0.5);
     let half = head * 0.42;
-    let base = Pt::new(to.x - ux * head, to.y - uy * head);
+    let shaft = annotate::trim_end(&path, head);
+    // The head follows the end of the shaft, which on a bent arrow is the
+    // tangent of the curve rather than the line between the two ends.
+    let base = *shaft.last().unwrap_or(&from);
+    let span = base.distance_to(to).max(f64::EPSILON);
+    let (ux, uy) = ((to.x - base.x) / span, (to.y - base.y) / span);
 
     if let Some(pen) = Pen::new(style.color, width as f32) {
-        canvas.line(&pen, &[origin.pt(from), origin.pt(base)]);
+        let points: Vec<_> = shaft.iter().map(|p| origin.pt(*p)).collect();
+        canvas.line(&pen, &points);
     }
     if let Some(brush) = Brush::new(style.color) {
         canvas.fill_polygon(
@@ -272,6 +324,9 @@ fn draw_button(canvas: &Canvas, rect: RectF, item: Item, editor: &Editor) {
         Item::Tool(tool) => editor.tool == Some(tool),
         Item::Color(index) => editor.style.color == PALETTE[index.min(PALETTE.len() - 1)],
         Item::Weight(index) => editor.style.weight == index.min(WEIGHTS.len() - 1),
+        // A toggle, so its own lit state is the only thing that says the
+        // export will differ from what the overlay shows.
+        Item::Beautify => editor.beautify,
         _ => false,
     };
     if active {
@@ -325,7 +380,9 @@ fn draw_weight(canvas: &Canvas, rect: RectF, index: usize, active: bool, editor:
         return;
     };
     match meaning {
-        WeightMeaning::Stroke => {
+        // A disc that grows is already the right picture for both: how thick
+        // the ink is, and how big the numbered marker is.
+        WeightMeaning::Stroke | WeightMeaning::Counter => {
             let d = (rect.width * 0.55 * scale) as f32;
             canvas.fill_ellipse(&brush, cx as f32 - d / 2.0, cy as f32 - d / 2.0, d, d);
         }
@@ -350,6 +407,7 @@ fn draw_icon(canvas: &Canvas, rect: RectF, item: Item, active: bool, _editor: &E
         Item::Undo if !_editor.doc.can_undo() => PANEL_DISABLED,
         _ if active => HANDLE_FILL,
         Item::Copy => PANEL_DONE,
+        Item::Cancel => PANEL_DISCARD,
         _ => PANEL_FG,
     };
     let (Some(pen), Some(brush)) = (
@@ -390,6 +448,21 @@ fn draw_icon(canvas: &Canvas, rect: RectF, item: Item, active: bool, _editor: &E
             Path::Cell(b) => {
                 let (x, y, w, h) = boxed(b);
                 canvas.fill_rect(&brush, x, y, w, h);
+            }
+            Path::GlyphBox(c, b) => {
+                let (x, y, w, h) = boxed(b);
+                let size = (h * 0.78) as f32;
+                if let Some(font) = Font::new("Segoe UI", size) {
+                    let text = c.to_string();
+                    let (tw, th) = canvas.measure(&text, &font);
+                    canvas.text(
+                        &text,
+                        &font,
+                        &brush,
+                        x as f32 + (w as f32 - tw) / 2.0,
+                        y as f32 + (h as f32 - th) / 2.0,
+                    );
+                }
             }
             Path::Glyph(c) => {
                 let size = (rect.height * 0.78) as f32;
@@ -492,8 +565,7 @@ pub(crate) fn draw_loupe(
     origin: Origin,
     cursor: Point,
     desktop: Rect,
-    sample: Option<[u8; 4]>,
-    format: loupe::ColourFormat,
+    readout: loupe::Readout,
 ) {
     let frame = loupe::frame(cursor, desktop);
     let viewport = loupe::viewport(frame);
@@ -572,7 +644,7 @@ pub(crate) fn draw_loupe(
     let strip = loupe::readout(frame);
     let mut text_x = origin.x(strip.x as f64) + 8.0;
     let strip_y = origin.y(strip.y as f64);
-    if let Some(bgra) = sample {
+    if let Some(bgra) = readout.sample {
         let swatch = Rgba::rgb(bgra[2], bgra[1], bgra[0]);
         if let Some(brush) = Brush::new(swatch) {
             canvas.fill_rect(&brush, text_x, strip_y + 7.0, 10.0, 10.0);
@@ -582,14 +654,7 @@ pub(crate) fn draw_loupe(
         }
         text_x += 15.0;
     }
-    let label = match sample {
-        Some(bgra) => format!(
-            "{}  {}",
-            loupe::position_label(cursor),
-            loupe::colour_label_as(bgra, format)
-        ),
-        None => loupe::position_label(cursor),
-    };
+    let label = readout.label(cursor);
     if let (Some(font), Some(brush)) = (Font::new("Segoe UI", 12.0), Brush::new(TOOLBAR_FG)) {
         canvas.text(&label, &font, &brush, text_x, strip_y + 4.0);
     }

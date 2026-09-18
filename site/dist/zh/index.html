@@ -61,7 +61,7 @@
 <meta name="twitter:title" content="LiteCap — macOS 与 Windows 的轻量截图工具">
 <meta name="twitter:description" content="一个待在 macOS 菜单栏和 Windows 通知区域里的截图工具。用 Rust 直接调用系统原生 API。没有 Electron，不用账号，不上传。">
 <meta name="twitter:image" content="https://litecap.app/og/zh-Hans.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"一个待在 macOS 菜单栏和 Windows 通知区域里的截图工具。用 Rust 直接调用系统原生 API。没有 Electron，不用账号，不上传。","url":"https://litecap.app/zh/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.13","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.13.dmg","https://litecap.app/updates/windows/LiteCap-0.9.13-setup.exe"],"image":"https://litecap.app/og/zh-Hans.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LiteCap","description":"一个待在 macOS 菜单栏和 Windows 通知区域里的截图工具。用 Rust 直接调用系统原生 API。没有 Electron，不用账号，不上传。","url":"https://litecap.app/zh/","applicationCategory":"UtilitiesApplication","applicationSubCategory":"Screenshot tool","operatingSystem":"macOS 13 or later, Windows 10, Windows 11","softwareVersion":"0.9.14","downloadUrl":["https://litecap.app/updates/macos/LiteCap-0.9.14.dmg","https://litecap.app/updates/windows/LiteCap-0.9.14-setup.exe"],"image":"https://litecap.app/og/zh-Hans.png","inLanguage":["en","zh-Hans","zh-Hant","ja","ko","es","fr","de","pt","ru","it","nl","pl","tr","vi","th","id","hi","ar"],"isAccessibleForFree":true,"license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{
   /* Neutrals carry a trace of the brand green rather than being flat grey,
@@ -271,12 +271,17 @@ footer a{color:var(--ink-dim)}
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           标注</h3>
-        <p>矩形、椭圆、箭头、画笔、马赛克和文字。图形画完后仍可编辑，随时撤销和重做。</p>
+        <p>矩形、椭圆、箭头、画笔、马赛克和文字。图形画完后仍可编辑，随时撤销和重做。 编号标记会自己往下数。</p>
+      </div>
+      <div class="card">
+        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
+          配上背景</h3>
+        <p>导出时给截图加上留白、圆角和柔和的阴影，背景颜色取自画面本身。</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
           贴到屏幕上</h3>
-        <p>把截图钉在最上层，一边看一边干活。可以拖到任意位置，滚轮缩放，双击收起。</p>
+        <p>把截图钉在最上层，一边看一边干活。可以拖到任意位置，滚轮缩放，点角上的 ✕ 收起。</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 7h15"/></svg>
@@ -332,7 +337,7 @@ footer a{color:var(--ink-dim)}
         <tr><td><kbd>⌘P</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>把选区贴到屏幕上</td></tr>
         <tr><td>方向键</td><td>把选区移动一个像素。按住 <kbd>⌘</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd> 把某条边往外推，按住 <kbd>Shift</kbd> 往里收</td></tr>
         <tr><td><kbd>C</kbd></td><td>复制十字标下那个像素的颜色。<kbd>Shift</kbd>+C 在十六进制和 RGB 之间切换</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>取消。不复制，也不写入任何东西</td></tr>
+        <tr><td><kbd>Esc</kbd> / <kbd>✕</kbd></td><td>取消。不复制，也不写入任何东西</td></tr>
       </tbody>
     </table>
     </div>
@@ -345,14 +350,14 @@ footer a{color:var(--ink-dim)}
       <div class="dlcard" id="card-mac">
         <h3>macOS</h3>
         <p class="meta">通用二进制 · Apple 芯片与 Intel · macOS 13 及以上</p>
-        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.13.dmg">下载 .dmg</a>
-        <p class="hint"><bdi dir="ltr">906&nbsp;KB</bdi></p>
+        <a class="btn btn-primary" href="/updates/macos/LiteCap-0.9.14.dmg">下载 .dmg</a>
+        <p class="hint"><bdi dir="ltr">919&nbsp;KB</bdi></p>
       </div>
       <div class="dlcard" id="card-win">
         <h3>Windows</h3>
         <p class="meta">64 位 · Windows 10 与 11</p>
-        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.13-setup.exe">下载 .exe</a>
-        <p class="hint"><bdi dir="ltr">409&nbsp;KB</bdi> · 安装程序，无需管理员权限</p>
+        <a class="btn btn-primary" href="/updates/windows/LiteCap-0.9.14-setup.exe">下载 .exe</a>
+        <p class="hint"><bdi dir="ltr">415&nbsp;KB</bdi> · 安装程序，无需管理员权限</p>
       </div>
     </div>
 
@@ -406,7 +411,7 @@ footer a{color:var(--ink-dim)}
 
 <footer>
   <div class="wrap fl">
-    <span>LiteCap 0.9.13</span>
+    <span>LiteCap 0.9.14</span>
     <span>·</span>
     <span>MIT 或 Apache-2.0</span>
     <span>·</span>
@@ -431,11 +436,11 @@ footer a{color:var(--ink-dim)}
   if (mac) {
     document.getElementById('card-mac').classList.add('match');
     os.textContent = 'macOS 版';
-    primary.href = '/updates/macos/LiteCap-0.9.13.dmg';
+    primary.href = '/updates/macos/LiteCap-0.9.14.dmg';
   } else if (win) {
     document.getElementById('card-win').classList.add('match');
     os.textContent = 'Windows 版';
-    primary.href = '/updates/windows/LiteCap-0.9.13-setup.exe';
+    primary.href = '/updates/windows/LiteCap-0.9.14-setup.exe';
   }
 })();
 </script>

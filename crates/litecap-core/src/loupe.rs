@@ -114,6 +114,83 @@ pub fn colour_label_as(bgra: [u8; 4], format: ColourFormat) -> String {
     }
 }
 
+/// The tick that says the colour just went to the clipboard.
+///
+/// Plain U+2713, which both system UI fonts have. Anything more decorative
+/// risks a missing glyph box in the one place the user is looking.
+pub const COPIED_MARK: char = '\u{2713}';
+
+/// What the readout strip has to say, beyond where the pointer is.
+///
+/// One type rather than three arguments threaded through both renderers: they
+/// are read together, they change together, and passing them separately is how
+/// one of them ends up forgotten on one platform.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Readout {
+    /// The pixel under the crosshair, if the pointer is over the desktop.
+    pub sample: Option<[u8; 4]>,
+    pub format: ColourFormat,
+    /// Whether that colour has just gone to the clipboard.
+    pub copied: bool,
+}
+
+impl Readout {
+    /// Everything the strip says: where the pointer is, the colour under it,
+    /// and whether that colour has just been copied.
+    ///
+    /// Built here rather than in each platform's renderer so the two strips
+    /// cannot drift apart, and so the acknowledgement is testable without a
+    /// screen.
+    ///
+    /// The tick is the whole acknowledgement. Pressing C used to do its work
+    /// in silence, which leaves the user with no way to tell a copy from a key
+    /// that did not register, and it clears itself the moment the pointer
+    /// moves — a notification would outlive the moment it belongs to.
+    pub fn label(&self, cursor: Point) -> String {
+        let position = position_label(cursor);
+        match self.sample {
+            Some(bgra) => {
+                let colour = colour_label_as(bgra, self.format);
+                if self.copied {
+                    format!("{position}  {COPIED_MARK} {colour}")
+                } else {
+                    format!("{position}  {colour}")
+                }
+            }
+            None => position,
+        }
+    }
+}
+
+#[cfg(test)]
+mod readout_tests {
+    use super::*;
+
+    #[test]
+    fn the_tick_appears_only_after_a_copy() {
+        let at = Point::new(12, 34);
+        let mut readout = Readout {
+            sample: Some([0x11, 0x22, 0x33, 0xFF]),
+            format: ColourFormat::Hex,
+            copied: false,
+        };
+        assert_eq!(readout.label(at), "12, 34  #332211");
+        readout.copied = true;
+        assert_eq!(readout.label(at), "12, 34  \u{2713} #332211");
+    }
+
+    /// Off the edge of the desktop there is no pixel to sample, and a tick
+    /// with nothing after it would be a claim that something was copied.
+    #[test]
+    fn with_nothing_under_the_pointer_only_the_position_is_shown() {
+        let readout = Readout {
+            copied: true,
+            ..Readout::default()
+        };
+        assert_eq!(readout.label(Point::new(1, 2)), "1, 2");
+    }
+}
+
 #[cfg(test)]
 mod colour_tests {
     use super::*;

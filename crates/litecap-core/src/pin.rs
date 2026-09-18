@@ -16,7 +16,7 @@
 //! hold more pixels than that — a Retina capture does — which is what makes a
 //! pin stay sharp rather than soft.
 
-use crate::geom::{Point, Rect, VirtualDesktop};
+use crate::geom::{Point, Rect, RectF, VirtualDesktop};
 
 /// How far a pin may be zoomed. The floor is small enough to park a capture
 /// out of the way, the ceiling large enough to read a single pixel.
@@ -33,6 +33,22 @@ const ZOOM_STEP: f64 = 1.1;
 pub const MIN_OPACITY: f64 = 0.2;
 pub const MAX_OPACITY: f64 = 1.0;
 const OPACITY_STEP: f64 = 0.1;
+
+/// The close button's diameter, in desktop units.
+///
+/// A fixed size rather than a fraction of the pin: it is a control, and a
+/// control that shrinks with its window becomes unclickable on exactly the
+/// pins that are hardest to grab any other way.
+pub const CLOSE_DIAMETER: f64 = 22.0;
+/// Gap between the button and the pin's top-left corner.
+pub const CLOSE_INSET: f64 = 8.0;
+
+/// The smallest pin that carries a button.
+///
+/// Below this the button would cover most of what was pinned, which defeats
+/// the point of pinning it. Those pins still close by double-click, right
+/// click, or Escape.
+const CLOSE_MIN_SIDE: f64 = (CLOSE_DIAMETER + CLOSE_INSET) * 2.0;
 
 /// How much of a pin has to stay within reach of the pointer.
 ///
@@ -91,6 +107,14 @@ pub struct Pin {
     opacity: f64,
     /// Where the pointer went down, and the origin at that moment.
     drag: Option<(Point, (f64, f64))>,
+    /// Whether the pointer is over the pin.
+    ///
+    /// The close button is only drawn while it is. A pin is something to look
+    /// at, and a button parked permanently over its top-left corner covers
+    /// part of what was worth keeping on screen — but a control that is only
+    /// there on hover is discoverable in the one moment the user is reaching
+    /// for it anyway.
+    hovered: bool,
 }
 
 impl Pin {
@@ -102,6 +126,7 @@ impl Pin {
             scale: 1.0,
             opacity: MAX_OPACITY,
             drag: None,
+            hovered: false,
         }
     }
 
@@ -125,6 +150,60 @@ impl Pin {
 
     pub fn is_dragging(&self) -> bool {
         self.drag.is_some()
+    }
+
+    pub fn is_hovered(&self) -> bool {
+        self.hovered
+    }
+
+    /// Note whether the pointer is over the pin. `true` means repaint.
+    pub fn set_hovered(&mut self, hovered: bool) -> bool {
+        if self.hovered == hovered {
+            return false;
+        }
+        self.hovered = hovered;
+        // Nothing to show or hide on a pin too small for the button, so
+        // nothing to repaint either.
+        self.close_button().is_some()
+    }
+
+    /// The close button, in units measured from the pin's own top-left
+    /// corner, or `None` on a pin too small to carry one.
+    ///
+    /// Local rather than absolute because this is what the two backends draw
+    /// with, and each has its own idea of where a window's origin is.
+    pub fn close_button(&self) -> Option<RectF> {
+        let r = self.rect();
+        if (r.width as f64) < CLOSE_MIN_SIDE || (r.height as f64) < CLOSE_MIN_SIDE {
+            return None;
+        }
+        Some(RectF::new(
+            CLOSE_INSET,
+            CLOSE_INSET,
+            CLOSE_DIAMETER,
+            CLOSE_DIAMETER,
+        ))
+    }
+
+    /// Whether `at`, in desktop units, is on the close button.
+    ///
+    /// Only while the button is showing: a press that lands where an unseen
+    /// button would be has to drag the pin, not close it.
+    pub fn hit_close(&self, at: Point) -> bool {
+        if !self.hovered {
+            return false;
+        }
+        let Some(button) = self.close_button() else {
+            return false;
+        };
+        let r = self.rect();
+        let (cx, cy) = (
+            r.x as f64 + button.x + button.width / 2.0,
+            r.y as f64 + button.y + button.height / 2.0,
+        );
+        // Round, so the corner of its box is not a dead spot that drags the
+        // pin when the user meant to close it.
+        (at.x as f64 - cx).hypot(at.y as f64 - cy) <= button.width / 2.0
     }
 
     /// The pointer went down inside the pin.
@@ -485,5 +564,71 @@ mod tests {
         let before = p.rect();
         p.keep_reachable(&desktop());
         assert_eq!(p.rect(), before);
+    }
+}
+
+#[cfg(test)]
+mod close_button_tests {
+    use super::*;
+
+    fn pin() -> Pin {
+        Pin::new(Rect::new(100, 100, 400, 300))
+    }
+
+    /// The button is a control, so a press only reaches it while it is on
+    /// screen -- otherwise the top-left corner of every pin would be a dead
+    /// spot that closes instead of dragging.
+    #[test]
+    fn the_button_is_only_hittable_while_the_pointer_is_over_the_pin() {
+        let mut p = pin();
+        let centre = Point::new(
+            100 + (CLOSE_INSET + CLOSE_DIAMETER / 2.0) as i32,
+            100 + (CLOSE_INSET + CLOSE_DIAMETER / 2.0) as i32,
+        );
+        assert!(!p.hit_close(centre), "not hovered, so not hittable");
+        assert!(p.set_hovered(true), "showing it needs a repaint");
+        assert!(p.hit_close(centre));
+        assert!(!p.set_hovered(true), "no change, no repaint");
+    }
+
+    /// Round, so the corner of its box drags the pin like the rest of the
+    /// edge does.
+    #[test]
+    fn the_hit_area_is_a_circle() {
+        let mut p = pin();
+        p.set_hovered(true);
+        let button = p.close_button().expect("big enough");
+        let corner = Point::new(
+            100 + button.x as i32,
+            100 + button.y as i32,
+        );
+        assert!(!p.hit_close(corner), "the corner of the box is not the button");
+    }
+
+    /// A pin small enough for the button to cover it gets none: it still
+    /// closes by double-click, right click or Escape.
+    #[test]
+    fn a_tiny_pin_carries_no_button() {
+        let mut small = Pin::new(Rect::new(0, 0, 40, 40));
+        assert!(small.close_button().is_none());
+        assert!(!small.set_hovered(true), "nothing appeared, so nothing to repaint");
+        assert!(!small.hit_close(Point::new(10, 10)));
+    }
+
+    /// Zooming a pin down past the threshold takes the button away, and
+    /// zooming back in brings it back -- the button is sized in desktop
+    /// units, not in the image's own pixels.
+    #[test]
+    fn the_button_comes_and_goes_with_the_zoom() {
+        let mut p = pin();
+        p.set_hovered(true);
+        assert!(p.close_button().is_some());
+        for _ in 0..30 {
+            p.zoom_by(-1, Point::new(100, 100));
+        }
+        assert!(p.rect().width < CLOSE_MIN_SIDE as i32);
+        assert!(p.close_button().is_none(), "a shrunken pin is all button otherwise");
+        p.actual_size();
+        assert!(p.close_button().is_some());
     }
 }

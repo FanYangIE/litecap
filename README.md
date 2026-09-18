@@ -212,7 +212,7 @@ source release cannot ship.
 | `Return` / double-click / **✓** | Copy to the clipboard and close |
 | `⌘S` / `Ctrl+S` / **⤓** | Copy *and* open "Save as" |
 | `⌘Z` / `Ctrl+Z`, add `⇧` to redo | Undo, redo |
-| `Esc` / right-click | Cancel. Nothing is copied, nothing is written |
+| `Esc` / right-click / **✕** | Cancel. Nothing is copied, nothing is written |
 
 `Ctrl+Alt+A` means Control + Option + A on a Mac. `Cmd`, `Command` and `Win`
 are all accepted spellings for the same modifier in the config file, so one
@@ -342,19 +342,47 @@ screenshot you have just framed — so nothing is highlighted, and dragging
 inside the crop still moves it.
 
 ```
-row one, always:     □  ○  ↗  ✎  ▨  T │ ↶ │ ⤓  ✓
-                     rect              undo save copy
-                        ellipse
+row one, always:     □  ○  ↗  ✎  ▨  T  ① │ ↶ │ ▣ ⤓  ✕  ✓
+                     rect              undo  save  │  copy
+                        ellipse           backdrop cancel
                            arrow
                               pen
                                  mosaic
                                     text
+                                       numbered marker
 
 row two, after choosing a tool:
    drawing tools →   ● ● ● ● ● ● ● ● │ ▪ ● ⬤      colour, then weight
    mosaic       →                     ▪ ▨ ▩      block size only, no colour
    text         →   ● ● ● ● ● ● ● ● │ ᴀ A A      colour, then font size
+   numbered     →   ● ● ● ● ● ● ● ● │ ▪ ● ⬤      colour, then marker size
 ```
+
+The numbered marker places a filled disc with a number in it, counting up on
+its own: 1, 2, 3 as you click. The number comes from one past the highest
+already down, so undoing the last one hands its number back, while deleting one
+from the middle of a series does not produce a duplicate. The digit is drawn in
+black or white, whichever stays readable on the colour you chose.
+
+The backdrop button is a toggle rather than an action, and it changes what is
+**exported**, not what is on screen: padding, a rounded corner and a soft
+shadow, on a gradient taken from the capture's own edges. Nothing on the
+overlay moves when it is switched, because the crop has not changed; the lit
+button is the feedback. Copy, Save as, Pin and Send all get the same result.
+
+The **✕** beside the tick does what `Esc` does: the capture is dropped and
+nothing is copied. The two ways out of the editor are a pair and sit as one,
+so the cross is drawn in red against the tick's green — with them adjacent,
+colour is what has to tell them apart. `Esc` and a right-click still do the
+same thing, and were the only ways before; this is the one that can be found
+without being told about.
+
+A pinned capture floats above everything until you put it away. **Hover it and
+press the ✕ in its top-left corner**; double-click, right-click and `Esc` all
+still work, and were the only ways before. The button shows only while the
+pointer is on the pin — one parked permanently in the corner would cover part
+of what was worth keeping on screen — and a pin too small to carry it without
+hiding most of itself gets none, so those still close the other three ways.
 
 Choosing a tool opens a second row with the options *that tool* actually has.
 The mosaic has no colour, because it replaces pixels with an average of their
@@ -366,7 +394,7 @@ crop.
 
 **Press on a mark and drag it. There is no mode to leave first** — the tool
 stays in your hand, and pressing on a rectangle, an ellipse, an arrow, a pen
-stroke, a mosaic stroke or a label picks *that* mark up. Only a press clear of
+stroke, a mosaic stroke, a label or a numbered marker picks *that* mark up. Only a press clear of
 every mark draws a new one. The cursor says which it will be: an open hand over
 a mark, a crosshair everywhere else.
 
@@ -378,13 +406,18 @@ A double-click anywhere else still finishes the capture.
 small square grips — white with a dark edge, so they cannot be confused with
 the crop's round green ones. A corner changes the size and the proportions at
 once, an edge changes one dimension only, and dragging a grip through the mark
-flips it rather than turning it inside out. An arrow has two grips instead,
-one at each end. A freehand pen or mosaic stroke is *scaled* inside its box, so
+flips it rather than turning it inside out. An arrow has three grips instead:
+one at each end, and one in the middle of the shaft that bends it. The shaft
+passes exactly through wherever that middle grip is dragged to, and the head
+turns to follow the curve; dragging it back onto the line between the two ends
+makes the arrow straight again. A freehand pen or mosaic stroke is *scaled* inside its box, so
 a squiggle stretches and keeps its shape; its line stays the weight it was
 drawn with. Pressing anywhere off the mark puts the grips away.
 
-A label has no grips: its size is its font size, chosen in the toolbar before
-you type. Double-click to retype it, or undo and write it again at another
+A label and a numbered marker have no grips: their size comes from the toolbar,
+chosen before they are placed. Scaling a marker by a drag would also break the
+one thing a numbered series has to do, which is look identical all the way
+down. A label's size is its font size. Double-click to retype it, or undo and write it again at another
 size.
 
 `⌘Z` undoes any of this a step at a time — a move puts the mark back where it
