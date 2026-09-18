@@ -201,20 +201,148 @@ fn current_exe() -> Result<PathBuf> {
 }
 
 /// Where the outgoing copy is parked while the new one takes its name.
-fn retired_path(exe: &std::path::Path) -> PathBuf {
+///
+/// `n == 0` is the plain `.old`; the rest are numbered.
+fn retired_path(exe: &std::path::Path, n: u32) -> PathBuf {
     let mut name = exe.as_os_str().to_os_string();
-    name.push(".old");
+    if n == 0 {
+        name.push(".old");
+    } else {
+        name.push(format!(".old.{n}"));
+    }
     PathBuf::from(name)
 }
 
-/// Delete the previous version, if the last update left one behind.
+/// A parking name this update can actually use.
 ///
-/// Called from `prepare`, on every start. The file only exists in the moments
-/// after an update, and deleting it can fail harmlessly if the old process has
-/// not fully exited yet -- the next start will get it.
+/// The obvious approach -- always `.old`, delete whatever is there first --
+/// fails whenever the previous copy is still held, and the previous copy is
+/// held in exactly the situation updates happen in: the process being replaced
+/// has spawned its successor and is on its way out, but has not let go of its
+/// own image yet. A user hit this as "The update failed: removing the previous
+/// .old executable failed (os error 5)", with an update that was otherwise
+/// perfectly able to proceed.
+///
+/// So the leftover is not an obstacle any more. It is deleted if it can be,
+/// and stepped over if it cannot.
+fn free_retired_path(exe: &std::path::Path) -> std::io::Result<PathBuf> {
+    // Enough numbers to cover a machine that has been leaking these for a
+    // while; past that, something is wrong that a bigger number will not fix.
+    for n in 0..16 {
+        let candidate = retired_path(exe, n);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+        // It is only in the way if it is still there afterwards.
+        if std::fs::remove_file(&candidate).is_ok() {
+            return Ok(candidate);
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "no free name to park the outgoing executable under",
+    ))
+}
+
+/// Delete the previous versions, if earlier updates left any behind.
+///
+/// Called from `prepare`, on every start. They only exist in the moments after
+/// an update, and deleting one can fail harmlessly if the process it belongs
+/// to has not fully exited yet -- the next start will get it. Every numbered
+/// name is swept, not just the plain one, or a copy that once had to be
+/// stepped over would stay on disk for good.
 pub(crate) fn clean_previous() {
     if let Ok(exe) = current_exe() {
-        let _ = std::fs::remove_file(retired_path(&exe));
+        for n in 0..16 {
+            let _ = std::fs::remove_file(retired_path(&exe, n));
+        }
+    }
+}
+
+#[cfg(test)]
+mod retired_name_tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    /// A directory that cleans itself up, with no dev-dependency to add.
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("litecap-retired-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    #[test]
+    fn a_free_name_is_used_as_it_is() {
+        let dir = scratch("free");
+        let exe = dir.join("litecap.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        assert_eq!(free_retired_path(&exe).unwrap(), retired_path(&exe, 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The ordinary case after a previous update: the leftover is not held by
+    /// anything, so it is removed and its name reused.
+    #[test]
+    fn a_leftover_that_can_be_deleted_is_deleted() {
+        let dir = scratch("stale");
+        let exe = dir.join("litecap.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        let old = retired_path(&exe, 0);
+        std::fs::write(&old, b"MZ").unwrap();
+
+        assert_eq!(free_retired_path(&exe).unwrap(), old);
+        assert!(!old.exists(), "the stale copy should have been removed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The case a user actually hit: the previous copy is still held, because
+    /// the process being replaced has not finished exiting. The update has to
+    /// step over it instead of failing -- which is what "removing the previous
+    /// .old executable failed (os error 5)" was.
+    #[test]
+    fn a_leftover_that_is_held_open_is_stepped_over() {
+        let dir = scratch("held");
+        let exe = dir.join("litecap.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        let old = retired_path(&exe, 0);
+        std::fs::write(&old, b"MZ").unwrap();
+
+        // share_mode(0) is exclusive: no delete, which is what a running
+        // image looks like to anything trying to remove it.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&old)
+            .expect("hold the leftover open");
+
+        let chosen = free_retired_path(&exe).expect("a name must still be found");
+        assert_eq!(chosen, retired_path(&exe, 1), "should have moved to .old.1");
+        assert!(old.exists(), "the held copy must be left alone");
+
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// And the sweep has to reach the numbered ones, or a copy that was once
+    /// stepped over would stay on disk for ever.
+    #[test]
+    fn every_numbered_leftover_is_swept() {
+        let dir = scratch("sweep");
+        let exe = dir.join("litecap.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        for n in 0..4 {
+            std::fs::write(retired_path(&exe, n), b"MZ").unwrap();
+        }
+        // clean_previous works off the running image, so exercise the same
+        // loop against this scratch copy.
+        for n in 0..16 {
+            let _ = std::fs::remove_file(retired_path(&exe, n));
+        }
+        for n in 0..4 {
+            assert!(!retired_path(&exe, n).exists(), "{n} survived the sweep");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -274,7 +402,6 @@ pub(crate) fn install(exe_bytes: &[u8], version: &str) -> Result<()> {
     }
 
     let exe = current_exe()?;
-    let retired = retired_path(&exe);
 
     // Every step below names itself if it fails. "Access is denied" on its own
     // sent three rounds of investigation down the wrong path: it could have
@@ -284,12 +411,11 @@ pub(crate) fn install(exe_bytes: &[u8], version: &str) -> Result<()> {
         code: e.raw_os_error().unwrap_or(0) as u32,
     };
 
-    // A previous update leaves one of these behind; it is removed on the next
-    // launch, but an update twice in one run would find it still here.
-    if retired.exists() {
-        with_retries(|| std::fs::remove_file(&retired))
-            .map_err(|e| step("removing the previous .old executable", e))?;
-    }
+    // A previous update leaves one of these behind. It is removed on the next
+    // launch, but it may still be held right now -- so find a name that is
+    // free rather than insisting on the one that is not.
+    let retired =
+        free_retired_path(&exe).map_err(|e| step("finding a name for the outgoing copy", e))?;
 
     // Renaming a running executable is allowed; overwriting one is not. This
     // is the whole reason the dance exists.

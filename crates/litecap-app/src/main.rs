@@ -206,7 +206,17 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
         // would pop its Settings window and leave the old version running --
         // which is exactly what a user reported: "I clicked install and the
         // Settings window appeared".
-        Ok(false) if after_update => return std::process::ExitCode::SUCCESS,
+        //
+        // Reaching here means the predecessor outlived the twenty seconds it
+        // is given, which should not happen -- but it did, on Windows, and the
+        // silence was the worst part of it: the new version vanished without a
+        // word, the old one carried on, and the update looked like it had done
+        // nothing at all. Saying so costs one dialog in a case that is already
+        // wrong, and turns an invisible failure into an instruction.
+        Ok(false) if after_update => {
+            show(backend, APP_NAME, i18n::current().update_predecessor_stuck);
+            return std::process::ExitCode::SUCCESS;
+        }
         Ok(false) => {
             backend.nudge_running_instance();
             return std::process::ExitCode::SUCCESS;
@@ -253,6 +263,18 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
     let initial = settings.clone();
     let settings = RefCell::new(settings);
 
+    // Set once an update has been installed, from which point this process is
+    // only on its way out.
+    //
+    // A user pressed "Check for Updates" twice: the first one installed 0.9.14
+    // and asked the loop to quit, the second arrived before the quit had taken
+    // effect and started the whole thing over. The second attempt then failed
+    // on the leftover the first one had just made -- "removing the previous
+    // .old executable failed (os error 5)" -- and left the old copy running.
+    // Whatever kept the first quit from landing, a second install had nothing
+    // to gain: the new version is already on disk and already spawned.
+    let handing_over = std::cell::Cell::new(false);
+
     let result = backend.run_event_loop(&initial, &mut |event| match event {
         Event::Capture => {
             handle_capture(backend, &settings.borrow(), false);
@@ -288,6 +310,9 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
             }
             Flow::Continue
         }
+        // Same reasoning as the menu item: once the handover has started,
+        // the scheduled check has nothing left to do either.
+        Event::UpdateCheckDue if handing_over.get() => Flow::Quit,
         Event::UpdateCheckDue => {
             // The setting is read here rather than in the event loop that
             // raised this, so turning it off in Settings takes effect on the
@@ -300,9 +325,13 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
             Flow::Continue
         }
         Event::CheckForUpdates => {
+            if handing_over.get() {
+                return Flow::Quit;
+            }
             if update::check_and_offer(backend) {
                 // The new version is already running and waiting for this
                 // process to release the single-instance claim.
+                handing_over.set(true);
                 Flow::Quit
             } else {
                 Flow::Continue
