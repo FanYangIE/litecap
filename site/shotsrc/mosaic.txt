@@ -1,0 +1,12 @@
+# The mosaic brush painted over the addresses in a table. The window is
+# scrolled to the table, so the document's y is 230 less than on the page.
+scale 2
+dim 45
+edit 350 310 740 250
+send 1
+tool mosaic
+style 0 1
+
+mosaic 36 16 520 419 690 419
+mosaic 36 16 520 466 660 466
+mosaic 36 16 520 513 665 513

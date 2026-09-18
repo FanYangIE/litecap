@@ -52,6 +52,46 @@ def human_size(path):
     return f'<bdi dir="ltr">{size}</bdi>' 
 
 
+def webp_size(path):
+    """Width and height out of a WebP header.
+
+    The pictures are remade whenever the app's interface changes, and a
+    `width`/`height` pair left behind in the markup would reserve the wrong
+    box and make the page jump as each one loads. Reading them here means the
+    markup cannot fall out of step with the files. No decoder needed: the
+    dimensions are in the first few dozen bytes.
+    """
+    data = io.open(path, "rb").read(32)
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise SystemExit(f"{path} is not a WebP file")
+    chunk = data[12:16]
+    if chunk == b"VP8 ":          # lossy: 14-bit dimensions after the sync code
+        w = int.from_bytes(data[26:28], "little") & 0x3FFF
+        h = int.from_bytes(data[28:30], "little") & 0x3FFF
+    elif chunk == b"VP8L":        # lossless: 14 bits each, packed
+        bits = int.from_bytes(data[21:25], "little")
+        w = (bits & 0x3FFF) + 1
+        h = ((bits >> 14) & 0x3FFF) + 1
+    elif chunk == b"VP8X":        # extended: 24-bit canvas size
+        w = int.from_bytes(data[24:27], "little") + 1
+        h = int.from_bytes(data[27:30], "little") + 1
+    else:
+        raise SystemExit(f"{path}: unknown WebP chunk {chunk!r}")
+    return w, h
+
+
+def shot_sizes(here):
+    """`{markup_w}`, `{markup_h}` and so on, for every picture in shots/."""
+    folder = os.path.join(here, "shots")
+    out = {}
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        stem, ext = os.path.splitext(name)
+        if ext == ".webp":
+            width, height = webp_size(os.path.join(folder, name))
+            out[f"{stem}_w"], out[f"{stem}_h"] = width, height
+    return out
+
+
 def url_for(path):
     return "/" if not path else f"/{path}/"
 
@@ -204,6 +244,8 @@ def build(outdir="dist"):
     mac_size = human_size(os.path.join(here, "..", "target", "release", MAC_FILE)) or "—"
     win_size = human_size(os.path.join(here, "..", "target", "release", WIN_SETUP_FILE)) or "—"
 
+    shots = shot_sizes(here)
+
     written = []
     for code, path, endonym, direction in LANGS:
         s = dict(EN)
@@ -246,6 +288,7 @@ def build(outdir="dist"):
             jsonld=jsonld_block(code, path, s["meta_desc"]),
             langpicker=langpicker(code, s["lang_label"]),
             mt_banner=banner,
+            **shots,
         )
         page = render(template, values)
 
@@ -260,9 +303,10 @@ def build(outdir="dist"):
         src = os.path.join(here, name)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(outdir, name))
-    cards = os.path.join(here, "og")
-    if os.path.isdir(cards):
-        shutil.copytree(cards, os.path.join(outdir, "og"), dirs_exist_ok=True)
+    for folder in ("og", "shots"):
+        src = os.path.join(here, folder)
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(outdir, folder), dirs_exist_ok=True)
 
     # lastmod is the newest source file, not the moment of the build: a rebuild
     # that changed nothing must not tell a crawler the page is new.

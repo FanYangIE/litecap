@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sample document</title>
+<!--
+  The page inside the window in the screenshots. Deliberately a plain,
+  made-up working document: what the pictures are advertising is LiteCap's
+  interface drawn over it, and any real product's window in that place would
+  be advertising something else.
+-->
+<style>
+  :root{
+    --ink:#1b1d1f; --dim:#5d6367; --faint:#8b9196; --line:#e6e8e6;
+    --accent:#2f6d8c;
+  }
+  *{box-sizing:border-box}
+  body{
+    /* The page sits on a tinted margin, the way a document editor shows it.
+       It is also what gives a capture that takes in both edges a background
+       colour worth deriving: beautify reads the capture's own edges. */
+    margin:0; background:#e9ede7; color:var(--ink);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .sheet{
+    max-width:820px;margin:0 auto;padding:54px 60px 70px;min-height:100vh;
+    background:#fff;box-shadow:0 0 0 1px rgba(26,34,26,.05);
+  }
+  .kicker{font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+  h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin:14px 0 10px;font-weight:660}
+  .meta{color:var(--faint);font-size:14.5px;margin:0 0 34px}
+  .meta span{color:var(--dim)}
+  h2{font-size:19px;font-weight:620;letter-spacing:-.01em;margin:34px 0 10px}
+  p{margin:0 0 14px;color:#2c3134}
+  ol{margin:0 0 18px;padding-inline-start:22px;color:#2c3134}
+  li{margin-bottom:7px}
+  li b{font-weight:620}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+  th{
+    text-align:left;font-size:12px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--faint);font-weight:600;padding:0 12px 8px 0;border-bottom:1px solid var(--line);
+  }
+  td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line);color:#2c3134}
+  td.mail{color:var(--accent)}
+  .tag{
+    display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;
+    background:#eef3f0;color:#3f6b52;
+  }
+  .tag.wait{background:#f6efe2;color:#7a6229}
+  .swatches{display:flex;gap:14px;margin-top:16px}
+  .sw{width:118px}
+  .sw i{display:block;height:64px;border-radius:7px}
+  .sw span{display:block;margin-top:7px;font-size:12.5px;color:var(--faint);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .note{
+    margin-top:30px;padding:16px 18px;border-inline-start:3px solid #d6dbd6;
+    background:#fafbfa;color:var(--dim);font-size:15px;border-radius:0 8px 8px 0;
+  }
+</style>
+<div class="sheet">
+  <div class="kicker">Design review</div>
+  <h1>Sign-up flow, second pass</h1>
+  <p class="meta">Draft · updated <span>11 March</span> · 4 comments</p>
+
+  <p>The three-screen flow tested well on desktop and badly on a phone: everyone
+  found the plan picker, nobody scrolled past it. This pass shortens the middle
+  screen and moves the summary above the fold.</p>
+
+  <h2>What changes</h2>
+  <ol>
+    <li><b>One screen fewer.</b> Account details and the plan picker share a screen;
+      the confirmation step is folded into the summary card.</li>
+    <li><b>The summary moves up.</b> It sits above the fold on a 375&nbsp;pt viewport,
+      which is where the drop-off was.</li>
+    <li><b>Errors stay next to the field</b> rather than collecting at the top of
+      the form, so a long form never scrolls away from its own error.</li>
+  </ol>
+
+  <h2>Owners</h2>
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Email</th><th>Area</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Mara Ellis</td><td class="mail">mara.ellis@example.com</td><td>Flow &amp; copy</td><td><span class="tag">Ready</span></td></tr>
+      <tr><td>Tomas Vogel</td><td class="mail">t.vogel@example.com</td><td>Form states</td><td><span class="tag wait">In review</span></td></tr>
+      <tr><td>Ana Ruiz</td><td class="mail">ana.ruiz@example.com</td><td>Summary card</td><td><span class="tag wait">In review</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Palette</h2>
+  <div class="swatches">
+    <div class="sw"><i style="background:#1f4d63"></i><span>#1F4D63</span></div>
+    <div class="sw"><i style="background:#2f6d8c"></i><span>#2F6D8C</span></div>
+    <div class="sw"><i style="background:#4f93ae"></i><span>#4F93AE</span></div>
+    <div class="sw"><i style="background:#8fc0d0"></i><span>#8FC0D0</span></div>
+    <div class="sw"><i style="background:#dfeaef"></i><span>#DFEAEF</span></div>
+  </div>
+
+  <div class="note">Open question: whether the plan picker keeps its annual
+  toggle on the shared screen, or moves it into the summary card.</div>
+</div>

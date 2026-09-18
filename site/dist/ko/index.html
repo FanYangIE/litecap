@@ -135,6 +135,26 @@ header{border-bottom:1px solid var(--line)}
 .strip .arrow{color:var(--ink-faint);font-style:normal;margin-inline-end:4px}
 [dir=rtl] .strip .arrow{transform:scaleX(-1);display:inline-block}
 
+/* ---- screenshots ---- */
+/* One rule for every picture of LiteCap at work, wherever it sits: the shots
+   carry their own dark surround, so all they need is a corner and a shadow
+   to lift them off the page. */
+.shot{
+  display:block;width:100%;max-width:100%;height:auto;border-radius:11px;
+  box-shadow:0 1px 2px rgba(26,30,27,.05),0 14px 34px rgba(26,30,27,.13);
+}
+.hero-shot{margin:46px 0 0}
+.showcase{margin-top:48px;display:grid;gap:54px}
+.show{margin:0;display:grid;grid-template-columns:1.18fr 1fr;gap:34px;align-items:center}
+/* A grid item's automatic minimum is its content's, and a picture 1880 pixels
+   wide would rather widen the page than shrink. */
+.show>*{min-width:0}
+/* Sides alternate, so three rows do not read as a list of the same row. */
+.show:nth-child(even) .shot{grid-column:2;grid-row:1}
+.show:nth-child(even) figcaption{grid-column:1;grid-row:1}
+.show figcaption h3{font-size:20px;font-weight:620;margin-bottom:10px}
+.show figcaption p{margin:0;color:var(--ink-dim);font-size:15.5px}
+
 /* ---- sections ---- */
 section{padding:76px 0;border-bottom:1px solid var(--line)}
 section h2{font-size:clamp(26px,3.4vw,33px);font-weight:640}
@@ -203,6 +223,15 @@ footer{padding:44px 0 66px;color:var(--ink-faint);font-size:14.5px}
 footer .fl{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
 footer a{color:var(--ink-dim)}
 
+@media (max-width:720px){
+  /* Side by side stops working long before the phone breakpoint: the picture
+     is the point, and half of a 940px column is not enough of it. */
+  .show{grid-template-columns:1fr;gap:18px}
+  .show:nth-child(even) .shot{grid-column:1;grid-row:1}
+  .show:nth-child(even) figcaption{grid-column:1;grid-row:2}
+  .showcase{gap:44px}
+}
+
 @media (max-width:620px){
   body{font-size:16px}
   .wrap{padding:0 20px}
@@ -261,22 +290,49 @@ footer a{color:var(--ink-dim)}
       <span class="step"><i class="arrow">→</i> <kbd>Return</kbd> / <kbd>Enter</kbd></span>
       <span class="step"><i class="arrow">→</i> 클립보드에 들어갑니다</span>
     </div>
+
+    <figure class="hero-shot">
+      <img class="shot" src="/shots/markup.webp" width="1880" height="1179"
+           alt="문서에 주석을 다는 LiteCap — 번호 마커, 화살표, 도구 막대" decoding="async">
+    </figure>
   </div>
 
   <section id="features">
     <h2>무엇을 하나요</h2>
     <p class="sub">단축키를 누르는 순간 화면이 멈추므로, 범위를 잡는 동안 아무것도 움직이지 않습니다.</p>
 
+    <div class="showcase">
+      <figure class="show">
+        <img class="shot" src="/shots/magnifier.webp" width="1240" height="603"
+             alt="픽셀 단위로 정확하게" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>픽셀 단위로 정확하게</h3>
+          <p>돋보기가 포인터를 따라다니며 십자선 아래의 픽셀과 그 좌표·색상을 보여 줍니다.</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/mosaic.webp" width="1240" height="603"
+             alt="민감한 정보 가리기" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>민감한 정보 가리기</h3>
+          <p>모자이크 브러시는 칠한 부분을 픽셀화합니다. 저장한 이미지에서도 마찬가지입니다.</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/backdrop.webp" width="1240" height="443"
+             alt="배경 위에 올려서" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>배경 위에 올려서</h3>
+          <p>여백과 둥근 모서리, 부드러운 그림자를 더해 내보냅니다. 배경색은 캡처 자체에서 가져옵니다.</p>
+        </figcaption>
+      </figure>
+    </div>
+
     <div class="grid">
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           표시하기</h3>
         <p>사각형, 타원, 화살표, 펜, 모자이크, 텍스트. 도형은 그린 뒤에도 편집할 수 있고, 실행 취소와 다시 실행은 언제든 쓸 수 있습니다. 번호 마커는 자동으로 번호가 올라갑니다.</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
-          배경 위에 올려서</h3>
-        <p>여백과 둥근 모서리, 부드러운 그림자를 더해 내보냅니다. 배경색은 캡처 자체에서 가져옵니다.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
@@ -289,19 +345,9 @@ footer a{color:var(--ink-dim)}
         <p>창 위에 포인터를 올리면 창 전체가 가장자리에 맞춰 선택 대상이 됩니다. 한 번 클릭하면 찍힙니다.</p>
       </div>
       <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5 17.5 17.5"/></svg>
-          픽셀 단위로 정확하게</h3>
-        <p>돋보기가 포인터를 따라다니며 십자선 아래의 픽셀과 그 좌표·색상을 보여 줍니다.</p>
-      </div>
-      <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13V3.5"/><path d="M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v4h13v-4"/></svg>
           휴대폰으로 보내기</h3>
         <p>선택 기능이며 켜기 전까지는 꺼져 있습니다. QR 코드를 스캔하면 자신의 로컬 네트워크를 통해 휴대폰에서 스크린샷이 열립니다.</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="2" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="6.2" width="4.6" height="4.6" rx=".6"/><rect x="14.6" y="6.2" width="3.4" height="4.6" rx=".6"/><rect x="2" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="14.6" width="4.6" height="3.4" rx=".6"/></svg>
-          민감한 정보 가리기</h3>
-        <p>모자이크 브러시는 칠한 부분을 픽셀화합니다. 저장한 이미지에서도 마찬가지입니다.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14 11 11 0 0 1 0-14"/></svg>

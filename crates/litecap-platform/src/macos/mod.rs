@@ -32,6 +32,8 @@ mod render;
 mod save;
 mod sendpanel;
 mod settings;
+#[cfg(feature = "shots")]
+pub mod shots;
 mod statusitem;
 mod textinput;
 mod toast;

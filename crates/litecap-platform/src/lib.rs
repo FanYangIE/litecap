@@ -33,6 +33,11 @@ mod windows;
 #[cfg(target_os = "macos")]
 mod macos;
 
+/// Off-screen renders of the overlay, for the website's screenshots. Behind a
+/// feature: the overlay draws itself into a window everywhere else.
+#[cfg(all(target_os = "macos", feature = "shots"))]
+pub use macos::shots;
+
 #[cfg(not(any(windows, target_os = "macos")))]
 mod unsupported;
 

@@ -1,0 +1,8 @@
+# A rectangle still being dragged out, its corner being put on the edge of a
+# colour swatch. The magnifier shows the pixels there and names the colour —
+# the hex it reads is the one printed under that swatch in the document.
+scale 2
+dim 45
+select 483 408 557 71 hint
+loupe 483 479
+colour hex

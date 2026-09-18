@@ -135,6 +135,26 @@ header{border-bottom:1px solid var(--line)}
 .strip .arrow{color:var(--ink-faint);font-style:normal;margin-inline-end:4px}
 [dir=rtl] .strip .arrow{transform:scaleX(-1);display:inline-block}
 
+/* ---- screenshots ---- */
+/* One rule for every picture of LiteCap at work, wherever it sits: the shots
+   carry their own dark surround, so all they need is a corner and a shadow
+   to lift them off the page. */
+.shot{
+  display:block;width:100%;max-width:100%;height:auto;border-radius:11px;
+  box-shadow:0 1px 2px rgba(26,30,27,.05),0 14px 34px rgba(26,30,27,.13);
+}
+.hero-shot{margin:46px 0 0}
+.showcase{margin-top:48px;display:grid;gap:54px}
+.show{margin:0;display:grid;grid-template-columns:1.18fr 1fr;gap:34px;align-items:center}
+/* A grid item's automatic minimum is its content's, and a picture 1880 pixels
+   wide would rather widen the page than shrink. */
+.show>*{min-width:0}
+/* Sides alternate, so three rows do not read as a list of the same row. */
+.show:nth-child(even) .shot{grid-column:2;grid-row:1}
+.show:nth-child(even) figcaption{grid-column:1;grid-row:1}
+.show figcaption h3{font-size:20px;font-weight:620;margin-bottom:10px}
+.show figcaption p{margin:0;color:var(--ink-dim);font-size:15.5px}
+
 /* ---- sections ---- */
 section{padding:76px 0;border-bottom:1px solid var(--line)}
 section h2{font-size:clamp(26px,3.4vw,33px);font-weight:640}
@@ -203,6 +223,15 @@ footer{padding:44px 0 66px;color:var(--ink-faint);font-size:14.5px}
 footer .fl{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
 footer a{color:var(--ink-dim)}
 
+@media (max-width:720px){
+  /* Side by side stops working long before the phone breakpoint: the picture
+     is the point, and half of a 940px column is not enough of it. */
+  .show{grid-template-columns:1fr;gap:18px}
+  .show:nth-child(even) .shot{grid-column:1;grid-row:1}
+  .show:nth-child(even) figcaption{grid-column:1;grid-row:2}
+  .showcase{gap:44px}
+}
+
 @media (max-width:620px){
   body{font-size:16px}
   .wrap{padding:0 20px}
@@ -261,22 +290,49 @@ footer a{color:var(--ink-dim)}
       <span class="step"><i class="arrow">→</i> <kbd>Return</kbd> / <kbd>Enter</kbd></span>
       <span class="step"><i class="arrow">→</i> đã nằm trong bộ nhớ tạm</span>
     </div>
+
+    <figure class="hero-shot">
+      <img class="shot" src="/shots/markup.webp" width="1880" height="1179"
+           alt="LiteCap đang chú thích một tài liệu: điểm đánh số, mũi tên và thanh công cụ" decoding="async">
+    </figure>
   </div>
 
   <section id="features">
     <h2>Nó làm được gì</h2>
     <p class="sub">Màn hình đóng băng ngay khi bạn bấm phím tắt, nên không gì xê dịch trong lúc bạn chọn khung.</p>
 
+    <div class="showcase">
+      <figure class="show">
+        <img class="shot" src="/shots/magnifier.webp" width="1240" height="603"
+             alt="Mép chính xác đến từng điểm ảnh" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>Mép chính xác đến từng điểm ảnh</h3>
+          <p>Kính lúp đi theo con trỏ, hiện đúng điểm ảnh dưới ô ngắm cùng toạ độ và màu của nó.</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/mosaic.webp" width="1240" height="603"
+             alt="Che thông tin nhạy cảm" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>Che thông tin nhạy cảm</h3>
+          <p>Cọ khảm làm vỡ hạt phần bạn tô lên, trong cả ảnh đã lưu.</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/backdrop.webp" width="1240" height="443"
+             alt="Đặt lên nền" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>Đặt lên nền</h3>
+          <p>Xuất kèm lề, góc bo tròn và bóng đổ mềm. Màu nền lấy từ chính ảnh chụp.</p>
+        </figcaption>
+      </figure>
+    </div>
+
     <div class="grid">
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           Đánh dấu lên ảnh</h3>
         <p>Hình chữ nhật, elip, mũi tên, bút, khảm và chữ. Các hình vẫn sửa được sau khi vẽ, hoàn tác và làm lại bất cứ lúc nào. Các dấu đánh số tự tăng dần.</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
-          Đặt lên nền</h3>
-        <p>Xuất kèm lề, góc bo tròn và bóng đổ mềm. Màu nền lấy từ chính ảnh chụp.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
@@ -289,19 +345,9 @@ footer a{color:var(--ink-dim)}
         <p>Rê chuột lên một cửa sổ, cửa sổ được đề nghị trọn vẹn, cắt đúng mép. Một cú nhấp là xong.</p>
       </div>
       <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5 17.5 17.5"/></svg>
-          Mép chính xác đến từng điểm ảnh</h3>
-        <p>Kính lúp đi theo con trỏ, hiện đúng điểm ảnh dưới ô ngắm cùng toạ độ và màu của nó.</p>
-      </div>
-      <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13V3.5"/><path d="M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v4h13v-4"/></svg>
           Gửi sang điện thoại</h3>
         <p>Tuỳ chọn, và tắt cho tới khi bạn bật. Quét mã QR, ảnh chụp sẽ mở trên điện thoại qua chính mạng nội bộ của bạn.</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="2" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="6.2" width="4.6" height="4.6" rx=".6"/><rect x="14.6" y="6.2" width="3.4" height="4.6" rx=".6"/><rect x="2" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="14.6" width="4.6" height="3.4" rx=".6"/></svg>
-          Che thông tin nhạy cảm</h3>
-        <p>Cọ khảm làm vỡ hạt phần bạn tô lên, trong cả ảnh đã lưu.</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14 11 11 0 0 1 0-14"/></svg>

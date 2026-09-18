@@ -23,7 +23,7 @@ EN = {
     "hero_dl_win": "for Windows",
     "hero_what": "What it does",
     "hero_req": "macOS 13 or later (Intel and Apple silicon) · Windows 10/11 (x64) · free and open source",
-
+    "hero_shot_alt": "LiteCap marking up a document: numbered markers, an arrow and the toolbar",
     "strip_drag": "drag a rectangle",
     "strip_marks": "box it, arrow it, blur it, label it",
     "strip_done": "it is on your clipboard",

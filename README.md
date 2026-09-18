@@ -831,6 +831,19 @@ scripts/
 examples/
   overlay_probe.rs     drives the overlay end to end with synthetic events.
   make_icon.rs         renders the app icon at every size macOS asks for.
+  site_shots.rs        draws the overlay into a bitmap instead of a window,
+                       which is the only way to photograph an interface that
+                       lives above the screen capture. Needs --features shots.
+site/
+  build.py             renders the page in nineteen languages from one
+                       template and one string table.
+  make-og.py           the social card each language shares with.
+  make-shots.py        the pictures of LiteCap at work that the page shows:
+                       Chrome draws the desktop, site_shots draws LiteCap on
+                       top of it, and the result is cropped and encoded.
+  shotsrc/             what those pictures are made of — the document in the
+                       window, the desktop around it, and one file per scene
+                       saying where the marks go.
 docs/
   ARCHITECTURE.md  decisions, trade-offs, and the port that does not exist yet.
   MANUAL-TESTS.md  the checks a machine cannot run for you.

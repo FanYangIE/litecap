@@ -84,6 +84,26 @@ header{border-bottom:1px solid var(--line)}
 .strip .arrow{color:var(--ink-faint);font-style:normal;margin-inline-end:4px}
 [dir=rtl] .strip .arrow{transform:scaleX(-1);display:inline-block}
 
+/* ---- screenshots ---- */
+/* One rule for every picture of LiteCap at work, wherever it sits: the shots
+   carry their own dark surround, so all they need is a corner and a shadow
+   to lift them off the page. */
+.shot{
+  display:block;width:100%;max-width:100%;height:auto;border-radius:11px;
+  box-shadow:0 1px 2px rgba(26,30,27,.05),0 14px 34px rgba(26,30,27,.13);
+}
+.hero-shot{margin:46px 0 0}
+.showcase{margin-top:48px;display:grid;gap:54px}
+.show{margin:0;display:grid;grid-template-columns:1.18fr 1fr;gap:34px;align-items:center}
+/* A grid item's automatic minimum is its content's, and a picture 1880 pixels
+   wide would rather widen the page than shrink. */
+.show>*{min-width:0}
+/* Sides alternate, so three rows do not read as a list of the same row. */
+.show:nth-child(even) .shot{grid-column:2;grid-row:1}
+.show:nth-child(even) figcaption{grid-column:1;grid-row:1}
+.show figcaption h3{font-size:20px;font-weight:620;margin-bottom:10px}
+.show figcaption p{margin:0;color:var(--ink-dim);font-size:15.5px}
+
 /* ---- sections ---- */
 section{padding:76px 0;border-bottom:1px solid var(--line)}
 section h2{font-size:clamp(26px,3.4vw,33px);font-weight:640}
@@ -152,6 +172,15 @@ footer{padding:44px 0 66px;color:var(--ink-faint);font-size:14.5px}
 footer .fl{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
 footer a{color:var(--ink-dim)}
 
+@media (max-width:720px){
+  /* Side by side stops working long before the phone breakpoint: the picture
+     is the point, and half of a 940px column is not enough of it. */
+  .show{grid-template-columns:1fr;gap:18px}
+  .show:nth-child(even) .shot{grid-column:1;grid-row:1}
+  .show:nth-child(even) figcaption{grid-column:1;grid-row:2}
+  .showcase{gap:44px}
+}
+
 @media (max-width:620px){
   body{font-size:16px}
   .wrap{padding:0 20px}
@@ -210,22 +239,49 @@ footer a{color:var(--ink-dim)}
       <span class="step"><i class="arrow">→</i> <kbd>Return</kbd> / <kbd>Enter</kbd></span>
       <span class="step"><i class="arrow">→</i> {strip_done}</span>
     </div>
+
+    <figure class="hero-shot">
+      <img class="shot" src="/shots/markup.webp" width="{markup_w}" height="{markup_h}"
+           alt="{hero_shot_alt}" decoding="async">
+    </figure>
   </div>
 
   <section id="features">
     <h2>{feat_h2}</h2>
     <p class="sub">{feat_sub}</p>
 
+    <div class="showcase">
+      <figure class="show">
+        <img class="shot" src="/shots/magnifier.webp" width="{magnifier_w}" height="{magnifier_h}"
+             alt="{f3_h}" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>{f3_h}</h3>
+          <p>{f3_p}</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/mosaic.webp" width="{mosaic_w}" height="{mosaic_h}"
+             alt="{f5_h}" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>{f5_h}</h3>
+          <p>{f5_p}</p>
+        </figcaption>
+      </figure>
+      <figure class="show">
+        <img class="shot" src="/shots/backdrop.webp" width="{backdrop_w}" height="{backdrop_h}"
+             alt="{f11_h}" loading="lazy" decoding="async">
+        <figcaption>
+          <h3>{f11_h}</h3>
+          <p>{f11_p}</p>
+        </figcaption>
+      </figure>
+    </div>
+
     <div class="grid">
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/></svg>
           {f1_h}</h3>
         <p>{f1_p}</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.8" y="2.8" width="16.4" height="14.4" rx="2.2"/><rect x="5.2" y="6.2" width="9.6" height="7.6" rx="1.2" fill="currentColor" stroke="none"/></svg>
-          {f11_h}</h3>
-        <p>{f11_p}</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11.6 2.6 17.4 8.4"/><path d="M13.1 4.1 8.6 6.2 5.4 9.4l5.2 5.2 3.2-3.2 2.1-4.5z" fill="currentColor" stroke="none"/><path d="M7.7 12.3 3.2 16.8"/></svg>
@@ -238,19 +294,9 @@ footer a{color:var(--ink-dim)}
         <p>{f2_p}</p>
       </div>
       <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5 17.5 17.5"/></svg>
-          {f3_h}</h3>
-        <p>{f3_p}</p>
-      </div>
-      <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13V3.5"/><path d="M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v4h13v-4"/></svg>
           {f4_h}</h3>
         <p>{f4_p}</p>
-      </div>
-      <div class="card">
-        <h3><svg class="ico" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="2" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="6.2" width="4.6" height="4.6" rx=".6"/><rect x="14.6" y="6.2" width="3.4" height="4.6" rx=".6"/><rect x="2" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="10.4" y="10.4" width="4.6" height="4.6" rx=".6"/><rect x="6.2" y="14.6" width="4.6" height="3.4" rx=".6"/></svg>
-          {f5_h}</h3>
-        <p>{f5_p}</p>
       </div>
       <div class="card">
         <h3><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14 11 11 0 0 1 0-14"/></svg>

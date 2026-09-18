@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Desktop</title>
+<!--
+  The screen the overlay is drawn over: a wallpaper and one window, with the
+  page already rendered and dropped in as an image. Built here rather than
+  photographed, because a real desktop is somebody's desktop.
+-->
+<style>
+  html,body{margin:0;width:{dw}px;height:{dh}px;overflow:hidden}
+  body{
+    background:
+      radial-gradient(1100px 760px at 14% 6%, #334c3e 0%, rgba(51,76,62,0) 62%),
+      radial-gradient(900px 700px at 92% 100%, #4a4f45 0%, rgba(74,79,69,0) 58%),
+      linear-gradient(158deg,#151d19 0%, #223029 48%, #39403a 100%);
+  }
+  .window{
+    position:absolute; left:{wx}px; top:{wy}px; width:{ww}px;
+    border-radius:11px; overflow:hidden; background:#fff;
+    box-shadow:0 44px 90px rgba(0,0,0,.42), 0 10px 24px rgba(0,0,0,.26),
+               0 0 0 .5px rgba(0,0,0,.35);
+  }
+  .bar{
+    height:38px; display:flex; align-items:center; gap:8px; padding:0 14px;
+    background:linear-gradient(#fbfbfa,#f1f1ef); border-bottom:1px solid #e3e3df;
+    font:13px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  }
+  .dot{width:12px;height:12px;border-radius:50%}
+  .dot.r{background:#ec6a5f}.dot.y{background:#f4bf4f}.dot.g{background:#61c454}
+  .url{
+    margin:0 auto; padding:4px 22px; border-radius:7px; background:#fff;
+    border:1px solid #e4e4e0; color:#71767a; letter-spacing:.01em;
+  }
+  .page{display:block;width:100%;height:{ch}px;object-fit:cover;object-position:top left}
+</style>
+<div class="window">
+  <div class="bar">
+    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span class="url">{url}</span>
+  </div>
+  <img class="page" src="{page}">
+</div>

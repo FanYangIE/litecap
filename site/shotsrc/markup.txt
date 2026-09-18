@@ -1,0 +1,20 @@
+# Marks on a document, mid-review: what the screen looks like after three
+# numbered markers, a box and an arrow have been drawn. Desktop units; the
+# window's page starts at (140, 100).
+scale 2
+dim 45
+edit 210 126 1020 600
+send 1
+tool counter
+style 0 1
+
+# Around the title.
+rect 360 186 452 50
+
+# One marker per point in the list.
+counter 348 462 1
+counter 348 522 2
+counter 348 582 3
+
+# Bent, pointing back at the sentence the second marker is about.
+arrow 1075 672 800 532 950 690
