@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>로컬 전송은 내 네트워크 위를 <strong>암호화되지 않은 채</strong> 지나갑니다. LiteCap은 사용할 때마다 패널에 그렇게 적어 둡니다.</p>
     </div>
+
+    <p class="pv-site">위의 내용은 모두 프로그램에 대한 것입니다. 사이트 자체는 Cloudflare Web Analytics로 방문을 셉니다. 쿠키를 쓰지 않고, 브라우저 지문도 얻지 않으며, 사이트를 넘나드는 추적도 하지 않습니다. 남는 것은 합산된 페이지뷰와 유입 경로, 국가뿐입니다. 그래서 이 페이지에는 닫아야 할 쿠키 배너가 없습니다.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

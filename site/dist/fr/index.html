@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>un envoi local circule <strong>en clair</strong> sur votre propre réseau. LiteCap le dit dans le panneau lui-même, à chaque utilisation.</p>
     </div>
+
+    <p class="pv-site">Tout ce qui précède concerne le programme. Le site lui-même compte les visites avec Cloudflare Web Analytics : aucun cookie, aucune empreinte du navigateur, aucun suivi d’un site à l’autre ; il n’en reste qu’un décompte agrégé de pages vues, de provenances et de pays. C’est pourquoi cette page n’affiche aucune bannière de cookies à refermer.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

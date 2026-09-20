@@ -99,6 +99,7 @@ EN = {
     "pv6_t": "Two network calls",
     "pv6_d": "“Check for Updates” in the menu, and a check of its own once a day — a GET of a small signed text file, which installs nothing unless you choose to and which Settings can switch off. The other is “Send to a device”, which exists only once you enable it. Beyond those two, LiteCap does not go online.",
     "pv_caveat": "a local delivery travels <strong>unencrypted</strong> on your own network. LiteCap says so in the panel itself, every time you use it.",
+    "pv_site": "All of the above is the program. The site itself counts visits with Cloudflare Web Analytics — no cookie, no browser fingerprint, no tracking across sites; what it leaves behind is an aggregate count of page views, referrers and countries. Which is why this page has no cookie banner to dismiss.",
 
     "foot_licence": "MIT or Apache-2.0",
     "foot_feedback": "Feedback:",

@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>ein lokaler Versand läuft <strong>unverschlüsselt</strong> über Ihr eigenes Netz. LiteCap sagt das im Panel selbst, bei jeder Benutzung.</p>
     </div>
+
+    <p class="pv-site">All das betrifft das Programm. Die Website selbst zählt Besuche mit Cloudflare Web Analytics: kein Cookie, kein Browser-Fingerabdruck, keine seitenübergreifende Verfolgung; übrig bleibt eine zusammengefasste Zahl von Seitenaufrufen, Herkünften und Ländern. Deshalb gibt es auf dieser Seite kein Cookie-Banner zum Wegklicken.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

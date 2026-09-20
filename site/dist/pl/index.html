@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>wysyłka lokalna idzie przez twoją sieć <strong>bez szyfrowania</strong>. LiteCap mówi o tym w samym panelu, przy każdym użyciu.</p>
     </div>
+
+    <p class="pv-site">Wszystko powyżej dotyczy programu. Sama strona liczy wizyty przez Cloudflare Web Analytics: bez ciasteczek, bez odcisku przeglądarki, bez śledzenia między witrynami; zostaje tylko zbiorcza liczba odsłon, źródeł wejść i krajów. Dlatego na tej stronie nie ma baneru o ciasteczkach do zamknięcia.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

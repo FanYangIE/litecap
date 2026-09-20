@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>một lần gửi nội bộ đi <strong>không mã hoá</strong> trên chính mạng của bạn. LiteCap nói rõ điều đó ngay trong bảng, mỗi lần bạn dùng.</p>
     </div>
+
+    <p class="pv-site">Tất cả những điều trên là về chương trình. Bản thân trang web đếm lượt truy cập bằng Cloudflare Web Analytics: không cookie, không dấu vân tay trình duyệt, không theo dõi xuyên trang; thứ còn lại chỉ là số lượt xem, nguồn dẫn và quốc gia đã được gộp chung. Vì vậy trang này không có dải cookie nào phải tắt đi.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

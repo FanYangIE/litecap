@@ -153,6 +153,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -400,6 +403,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>{pv_caveat}</p>
     </div>
+
+    <p class="pv-site">{pv_site}</p>
   </section>
 
 </div>
@@ -439,5 +444,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+{analytics}
 </body>
 </html>

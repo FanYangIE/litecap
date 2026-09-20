@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>การส่งภายในเครือข่ายวิ่ง<strong>โดยไม่เข้ารหัส</strong>บนเครือข่ายของคุณเอง LiteCap บอกเรื่องนี้ไว้ในแผงนั้นเองทุกครั้งที่ใช้</p>
     </div>
+
+    <p class="pv-site">ทั้งหมดข้างต้นพูดถึงตัวโปรแกรม ส่วนเว็บไซต์เองนับการเข้าชมด้วย Cloudflare Web Analytics — ไม่เขียนคุกกี้ ไม่เก็บลายนิ้วมือเบราว์เซอร์ ไม่ติดตามข้ามเว็บไซต์ เหลือไว้เพียงยอดรวมของหน้าที่เปิด แหล่งที่มา และประเทศ ด้วยเหตุนี้หน้านี้จึงไม่มีแถบคุกกี้ให้ต้องกดปิด</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

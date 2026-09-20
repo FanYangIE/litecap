@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>يسير الإرسال المحلي <strong>بلا تشفير</strong> على شبكتك أنت. ويقول LiteCap ذلك في اللوحة نفسها في كل مرة تستخدمها.</p>
     </div>
+
+    <p class="pv-site">كل ما سبق يخص البرنامج نفسه. أما الموقع فيَعُدّ الزيارات عبر Cloudflare Web Analytics: بلا كوكيز، وبلا بصمة متصفح، وبلا تتبّع عبر المواقع؛ ولا يبقى سوى عدد مجمّع لمرات عرض الصفحات ومصادر الزيارة والبلدان. ولهذا لا يوجد في هذه الصفحة شريط كوكيز ينبغي إغلاقه.</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

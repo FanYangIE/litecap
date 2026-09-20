@@ -204,6 +204,9 @@ td:first-child{white-space:nowrap;width:1%;padding-inline-end:26px}
 [dir=rtl] .caveat{border-radius:8px 0 0 8px}
 .caveat p{margin:0;font-size:15.5px;color:var(--ink-dim)}
 .caveat strong{color:var(--ink)}
+/* The site's own footnote: quieter than the list it follows, because it is
+   about this page rather than about the program. */
+.pv-site{margin:22px 0 0;font-size:14.5px;color:var(--ink-faint)}
 
 /* ---- footer ---- */
 .langpick select{
@@ -451,6 +454,8 @@ footer a{color:var(--ink-dim)}
     <div class="caveat">
       <p>局域网投递在你自己的网络上是<strong>明文传输</strong>。LiteCap 每次使用时都会在面板上写明这一点。</p>
     </div>
+
+    <p class="pv-site">以上说的都是 LiteCap 这个程序。网站本身用 Cloudflare Web Analytics 统计访问——不写 cookie、不取浏览器指纹、不跨站追踪，留下的只有聚合后的浏览量、来源页和国家。所以这个页面不必弹一条 cookie 横幅让你关掉。</p>
   </section>
 
 </div>
@@ -490,5 +495,6 @@ footer a{color:var(--ink-dim)}
   }
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "f76e224939204931b71e430e02ee5223"}'></script>
 </body>
 </html>

@@ -39,6 +39,16 @@ SITE = "https://litecap.app"
 # Where user feedback goes. One place, so it cannot end up spelled two ways.
 FEEDBACK_EMAIL = "imfan.yang@gmail.com"
 
+# Cloudflare Web Analytics. It is here instead of Google Analytics because it
+# writes nothing to the visitor's browser -- no cookie, no local storage, no
+# fingerprint -- so the site owes no consent banner under the ePrivacy rules
+# the company is bound by, and the privacy page stays true.
+#
+# The token is not a secret: it is served in the page source of every site
+# that uses it. Empty leaves the beacon out altogether, so a build without one
+# is still a whole site; the build says so rather than failing.
+CF_BEACON_TOKEN = "f76e224939204931b71e430e02ee5223"
+
 
 def human_size(path):
     """Real sizes, read off the artefacts. A download page that says 870 KB
@@ -199,6 +209,23 @@ Sitemap: {SITE}/sitemap.xml
 """
 
 
+def analytics_block(token):
+    """The Cloudflare beacon, or nothing at all.
+
+    A module script, which is what Cloudflare hands out and which browsers
+    defer by default: the tag must never sit between the page and its first
+    paint, and a visitor who blocks it must lose only the count.
+    """
+    if not token:
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{32}", token):
+        # A token pasted with a stray quote or half a word missing would ship
+        # a beacon that silently counts nothing, and nothing would ever say so.
+        raise SystemExit(f"CF_BEACON_TOKEN is not 32 hex characters: {token!r}")
+    return ('<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" '
+            f'data-cf-beacon=\'{{"token": "{token}"}}\'></script>')
+
+
 def langpicker(current_code, label):
     """A plain <select>, which works on a phone and needs no styling to be
     legible. Navigating it does take a script, so the same list is emitted a
@@ -288,6 +315,7 @@ def build(outdir="dist"):
             jsonld=jsonld_block(code, path, s["meta_desc"]),
             langpicker=langpicker(code, s["lang_label"]),
             mt_banner=banner,
+            analytics=analytics_block(CF_BEACON_TOKEN),
             **shots,
         )
         page = render(template, values)
@@ -335,6 +363,8 @@ if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "dist"
     rows = build(out)
     print(f"{len(rows)} pages -> {out}/")
+    if not CF_BEACON_TOKEN:
+        print("  no CF_BEACON_TOKEN: the pages carry no analytics beacon")
     incomplete = [(c, n) for c, _, n in rows if n]
     for code, n in incomplete:
         print(f"  {code}: {n} strings still fall back to English")
