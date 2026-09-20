@@ -85,7 +85,7 @@ EN = {
     "warn_win_manifest": "the Windows manifest",
 
     "pv_h2": "Privacy",
-    "pv_sub": "LiteCap does not go online by itself — only in two places, and only after you click.",
+    "pv_sub": "LiteCap reaches the network in two places: the update check, and “Send to a device” if you turn it on.",
     "pv1_t": "No uploads",
     "pv1_d": "Screenshots stay on your machine: nothing is uploaded to a server, nothing is relayed. A local delivery goes straight from your computer to your other device and leaves no copy anywhere.",
     "pv2_t": "No collection",
@@ -97,7 +97,7 @@ EN = {
     "pv5_t": "No admin rights",
     "pv5_d": "On Windows it needs no administrator rights and installs for your account alone. On macOS it asks for exactly one permission — Screen Recording, without which no screenshot tool can work — and deliberately <em>not</em> Accessibility.",
     "pv6_t": "Two network calls",
-    "pv6_d": "“Check for Updates” in the menu, and “Send to a device” if you turn it on. No timer, no launch-time ping, no background thread.",
+    "pv6_d": "“Check for Updates” in the menu, and a check of its own once a day — a GET of a small signed text file, which installs nothing unless you choose to and which Settings can switch off. The other is “Send to a device”, which exists only once you enable it. Beyond those two, LiteCap does not go online.",
     "pv_caveat": "a local delivery travels <strong>unencrypted</strong> on your own network. LiteCap says so in the panel itself, every time you use it.",
 
     "foot_licence": "MIT or Apache-2.0",
