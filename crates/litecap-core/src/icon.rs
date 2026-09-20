@@ -457,6 +457,14 @@ fn head(tip: [f64; 2], dx: f64, dy: f64, length: f64, half: f64) -> Vec<[f64; 2]
     ]
 }
 
+/// A filled circle, as a closed path of points.
+///
+/// [`Path::Ellipse`] is stroked, and a ring that small is a smudge; the share
+/// glyph's nodes have to be solid to read as nodes.
+fn disc(centre: [f64; 2], r: f64) -> Vec<[f64; 2]> {
+    arc(centre[0], centre[1], r, 0.0, 360.0)
+}
+
 /// The icon for a toolbar button.
 ///
 /// Colour and weight buttons return nothing: they are drawn from the value
@@ -562,43 +570,54 @@ pub fn toolbar_icon(item: Item) -> Vec<Path> {
             Path::Fill(head([0.50, 0.64], 0.0, 1.0, 0.22, 0.13)),
             Path::Stroke(vec![[0.14, 0.66], [0.14, 0.88], [0.86, 0.88], [0.86, 0.66]]),
         ],
-        Item::Send => vec![
-            // The share glyph macOS has trained everyone on: something
-            // leaving an open box. The mirror of Save, which puts something
-            // into a closed one.
-            Path::Stroke(vec![[0.50, 0.62], [0.50, 0.16]]),
-            Path::Fill(head([0.50, 0.10], 0.0, -1.0, 0.22, 0.13)),
-            Path::Stroke(vec![
-                [0.30, 0.46],
-                [0.14, 0.46],
-                [0.14, 0.90],
-                [0.86, 0.90],
-                [0.86, 0.46],
-                [0.70, 0.46],
-            ]),
-        ],
+        Item::Send => {
+            // The share graph: one node passing to two others. The tray with
+            // an arrow out of it that stood here reads as "export to a file"
+            // -- it is Save with the arrow flipped -- and this button hands
+            // the picture to another machine, which is what the three-node
+            // mark means everywhere it appears.
+            //
+            // The connecting lines run node centre to node centre and the
+            // discs are drawn over them. Same ink, so the overlap is
+            // invisible and no trimming maths is needed.
+            let source = [0.26, 0.50];
+            let (upper, lower) = ([0.70, 0.24], [0.70, 0.76]);
+            let radius = 0.13;
+            vec![
+                Path::Stroke(vec![source, upper]),
+                Path::Stroke(vec![source, lower]),
+                Path::Fill(disc(source, radius)),
+                Path::Fill(disc(upper, radius)),
+                Path::Fill(disc(lower, radius)),
+            ]
+        }
         Item::Copy => vec![Path::Stroke(vec![[0.14, 0.52], [0.39, 0.79], [0.87, 0.19]])],
         Item::Pin => {
-            // A pushpin pressed in at an angle: the broad head is a filled
-            // quadrilateral across the shaft, the needle a stroke to the tip.
-            // Drawn on the diagonal rather than head-on, because head-on it
-            // is a circle inside a circle and reads as a record button.
-            let (cx, cy) = (0.60, 0.40);
-            // Down-left along the needle, and across the head. Both are
-            // 45 degrees, so every component is the same magnitude.
-            let d = std::f64::consts::FRAC_1_SQRT_2;
-            let (ux, uy) = (-d, d);
-            let (px, py) = (d, d);
-            let (half_len, half_width) = (0.13, 0.21);
-            let corner = |a: f64, b: f64| [cx + ux * a + px * b, cy + uy * a + py * b];
+            // A pushpin seen from the side, standing upright: a broad flat
+            // head, a narrow neck, the cone that widens out to the shoulder,
+            // and the needle below it.
+            //
+            // It was drawn on the diagonal for three releases -- a slab of a
+            // head on a slanted shaft -- and what that reads as at 16 points
+            // is a mallet. Upright, the silhouette is the one every other
+            // application uses for "keep this on top", and the symmetry is
+            // what keeps it from turning into a tool again.
             vec![
                 Path::Fill(vec![
-                    corner(-half_len, -half_width),
-                    corner(-half_len, half_width),
-                    corner(half_len, half_width),
-                    corner(half_len, -half_width),
+                    [0.30, 0.08],
+                    [0.70, 0.08],
+                    [0.70, 0.19],
+                    [0.58, 0.19],
+                    [0.58, 0.44],
+                    [0.80, 0.60],
+                    [0.80, 0.67],
+                    [0.20, 0.67],
+                    [0.20, 0.60],
+                    [0.42, 0.44],
+                    [0.42, 0.19],
+                    [0.30, 0.19],
                 ]),
-                Path::Stroke(vec![corner(half_len, 0.0), [0.16, 0.84]]),
+                Path::Stroke(vec![[0.50, 0.67], [0.50, 0.90]]),
             ]
         }
         Item::Color(_) | Item::Weight(_) => Vec::new(),

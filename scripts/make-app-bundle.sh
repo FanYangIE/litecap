@@ -72,21 +72,38 @@ APP="target/release/LiteCap.app"
 # so points at everything except the cause. The command line tools install the
 # next SDK months before that system ships -- MacOSX.sdk pointed at 27.0 while
 # this machine ran 26.6 -- so the default SDK is not safe to build a release
-# with. Pin to the newest SDK no newer than this machine's own major version.
+# with.
+#
+# The ceiling is a decision about who the release is for, not a fact about this
+# machine. Pinning it to *this* machine's version was the rule until 2026-09-20,
+# and it holds only until the build machine takes an upgrade first: macOS 27
+# arrived here, the ceiling rose with it, and the next release would have
+# refused to launch for every user still on 26 -- an update that bricks the app
+# for the people most likely to take it. So the ceiling is written down, and it
+# moves when the *users* have moved, not when this machine has.
+SDK_CEILING="${LITECAP_SDK_MAJOR:-26}"
 HOST_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+# Building against an SDK newer than this machine is also refused by the linker
+# in practice, so the target is the lower of the two.
+if [[ "$HOST_MAJOR" -lt "$SDK_CEILING" ]]; then
+    TARGET_SDK_MAJOR="$HOST_MAJOR"
+else
+    TARGET_SDK_MAJOR="$SDK_CEILING"
+fi
 if [[ -z "${SDKROOT:-}" ]]; then
     SDK_MAJOR="$(xcrun --show-sdk-version | cut -d. -f1)"
-    if [[ "$SDK_MAJOR" -gt "$HOST_MAJOR" ]]; then
-        CANDIDATE="$(dirname "$(xcrun --show-sdk-path)")/MacOSX${HOST_MAJOR}.sdk"
+    if [[ "$SDK_MAJOR" -gt "$TARGET_SDK_MAJOR" ]]; then
+        CANDIDATE="$(dirname "$(xcrun --show-sdk-path)")/MacOSX${TARGET_SDK_MAJOR}.sdk"
         if [[ -d "$CANDIDATE" ]]; then
             export SDKROOT="$CANDIDATE"
-            echo "==> default SDK is ${SDK_MAJOR}, newer than macOS ${HOST_MAJOR}; using $(basename "$SDKROOT")"
+            echo "==> default SDK is ${SDK_MAJOR}, above the ${TARGET_SDK_MAJOR} ceiling; using $(basename "$SDKROOT")"
         else
             cat >&2 <<WARN
-WARNING: the default SDK ($(xcrun --show-sdk-version)) is newer than this macOS
-         ($(sw_vers -productVersion)), and no MacOSX${HOST_MAJOR} SDK was found beside it.
+WARNING: the default SDK ($(xcrun --show-sdk-version)) is newer than macOS
+         ${TARGET_SDK_MAJOR}, and no MacOSX${TARGET_SDK_MAJOR}.sdk was found beside it.
          The build will not start on any machine older than the SDK. Install
-         the matching SDK, or set SDKROOT by hand.
+         the matching SDK, set SDKROOT by hand, or raise LITECAP_SDK_MAJOR if
+         everyone the release is for is on a newer system.
 
 WARN
         fi
@@ -143,16 +160,16 @@ for arch in $ARCHS; do
         echo "       Refusing to ship a binary whose SDK could not be checked." >&2
         exit 1
     fi
-    if [[ "$(binary_sdk "$slice" | cut -d. -f1)" -gt "$HOST_MAJOR" ]]; then
+    if [[ "$(binary_sdk "$slice" | cut -d. -f1)" -gt "$TARGET_SDK_MAJOR" ]]; then
         echo "==> $arch carries SDK $(binary_sdk "$slice"); relinking"
         # Nothing else makes cargo redo the link step: every input it knows
         # about is unchanged.
         find crates -name '*.rs' -exec touch {} +
         cargo build --release --target "$target"
-        if [[ "$(binary_sdk "$slice" | cut -d. -f1)" -gt "$HOST_MAJOR" ]]; then
+        if [[ "$(binary_sdk "$slice" | cut -d. -f1)" -gt "$TARGET_SDK_MAJOR" ]]; then
             echo "ERROR: $arch is still linked against SDK $(binary_sdk "$slice")," >&2
-            echo "       newer than macOS ${HOST_MAJOR}. It would not launch on an" >&2
-            echo "       older system." >&2
+            echo "       newer than macOS ${TARGET_SDK_MAJOR}. It would not launch on" >&2
+            echo "       an older system." >&2
             exit 1
         fi
     fi

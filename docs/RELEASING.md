@@ -169,6 +169,15 @@ like; it is the single most dangerous object in the project.
       "You can't use this version of the application LiteCap with this version
       of macOS".
 
+      The ceiling is `LITECAP_SDK_MAJOR` in `make-app-bundle.sh` (26 today),
+      **not** this machine's own version. Those were the same thing until
+      macOS 27 landed on the build machine: the ceiling rose with it, the
+      script waved SDK 27 through, and the first build of 0.9.16 carried it
+      -- a release every user still on 26 could have downloaded and then not
+      been able to open. Nothing automatic caught that; this checklist line
+      did, by being run. Raise the ceiling when the users have moved, not
+      when this machine has.
+
       `make-app-bundle.sh` both picks the SDK and verifies the binary it got,
       relinking if it finds a stale one — necessary because cargo does not
       treat `SDKROOT` as an input to its freshness check, so a plain
