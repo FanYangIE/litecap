@@ -149,9 +149,10 @@ leaves every "does it look right" question below to a person.
 | I14 | With the backdrop on, use Save as, Pin, and Send to a device | All three get the same backdrop as Copy |
 | I15 | Watch the toolbar while switching the backdrop on and off | The button lights up and goes dark. Nothing on the overlay moves — the crop is unchanged |
 | I16 | Turn the backdrop on for a very large capture (a 5K display, full screen) | It completes without a visible stall |
-| I17 | Press C over a pixel while framing | The readout gains a tick before the colour value, and the clipboard has that value |
-| I18 | Move the pointer after I17 | The tick disappears |
-| I19 | Press Shift+C after I17 | The spelling switches and the tick is gone: it belonged to the copy that was taken |
+| I17 | Press C over a pixel while framing | The readout gains a tick before the colour value, the overlay leaves about half a second later, and the confirmation names the colour. The clipboard has that value |
+| I18 | Open a capture and leave the pointer on a window, without dragging | The magnifier is there, over the highlighted window, with the hint line under the readout. C works from here |
+| I19 | Press Shift+C, watch the readout, then press C | The spelling switches between hex and RGB while the overlay stays up; C then copies it in the spelling shown, and ends the capture |
+| I19b | After I17, paste, then take an ordinary capture and paste again | The colour first, the image second: nothing overwrote the colour between them |
 | I20 | Pin a capture, with the pointer away from it | No close button |
 | I21 | Move the pointer onto the pin | A dark disc with a white ✕ appears in its top-left corner, over the image |
 | I22 | Move the pointer off again | It disappears |

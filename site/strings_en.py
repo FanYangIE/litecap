@@ -66,7 +66,7 @@ EN = {
     "k7_key": "arrow keys",
     "k7": "Move the selection one pixel. Hold {grow} to push an edge out, {shrink} to pull it in",
     "k8_key": "C",
-    "k8": "Copy the colour under the crosshair. {shift}+C switches between hex and RGB",
+    "k8": "Copy the colour and end the capture. {shift}+C switches between hex and RGB",
     "k9": "Pin the selection to the screen",
 
     "dl_h2": "Download",

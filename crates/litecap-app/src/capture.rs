@@ -23,6 +23,12 @@ pub enum CaptureReport {
     /// Left on the screen as a floating window. The clipboard is untouched:
     /// the user picked pinning instead of copying.
     Pinned { region: Rect },
+    /// A colour was taken from the magnifier, and that ended the capture.
+    ///
+    /// Nothing was cropped and nothing was written: the clipboard holds the
+    /// colour, which is the whole reason the session stopped here rather than
+    /// carrying on towards an image that would replace it.
+    ColourCopied { colour: String },
 }
 
 impl CaptureReport {
@@ -37,6 +43,12 @@ impl CaptureReport {
             // A pin is its own confirmation -- it is on the screen, under
             // the pointer. A toast on top of it would only be in the way.
             CaptureReport::Pinned { .. } => None,
+            // The same line as a copied image, with the colour in place of the
+            // size: what reached the clipboard is what the confirmation says.
+            CaptureReport::ColourCopied { colour } => Some(litecap_core::i18n::fill(
+                litecap_core::i18n::current().confirm_copied,
+                &[colour],
+            )),
             CaptureReport::Saved { path, .. } => {
                 let name = path
                     .file_name()
@@ -52,7 +64,10 @@ impl CaptureReport {
 
     pub fn region(&self) -> Option<Rect> {
         match self {
-            CaptureReport::Cancelled => None,
+            // No region means the confirmation is centred on the primary
+            // screen. A colour has no rectangle to sit beside, and the
+            // magnifier it was taken from is already gone.
+            CaptureReport::Cancelled | CaptureReport::ColourCopied { .. } => None,
             CaptureReport::Copied { region }
             | CaptureReport::Saved { region, .. }
             | CaptureReport::Pinned { region } => Some(*region),
@@ -75,6 +90,12 @@ pub fn perform(backend: &dyn Backend, config: &Config, save_mode: bool) -> Resul
     // look like, so it returns finished pixels rather than a region to crop.
     let outcome = backend.select_region(frame, &desktop, config, save_mode)?;
     let (Some(region), Some(cropped)) = (outcome.region, outcome.image) else {
+        // A colour ends the session in place of an image, and the overlay has
+        // already put it on the clipboard: there is nothing left to copy, and
+        // copying anything here is exactly what must not happen.
+        if let Some(colour) = outcome.colour {
+            return Ok(CaptureReport::ColourCopied { colour });
+        }
         // Cancelled: nothing touches the clipboard or the filesystem.
         return Ok(CaptureReport::Cancelled);
     };
@@ -213,6 +234,7 @@ mod tests {
                 deliver_requested: false,
                 pin_requested: self.outcome.pin_requested,
                 image: self.outcome.region.and_then(|r| frame.crop(r)),
+                colour: self.outcome.colour.clone(),
             })
         }
         fn copy_image(&self, image: &Bgra8) -> Result<()> {
@@ -247,11 +269,12 @@ mod tests {
 
     /// The parts of an outcome a test cares about; `OverlayOutcome` itself
     /// carries an image and so cannot be copied.
-    #[derive(Debug, Clone, Copy, Default)]
+    #[derive(Debug, Clone, Default)]
     struct FakeOutcome {
         region: Option<Rect>,
         save_requested: bool,
         pin_requested: bool,
+        colour: Option<String>,
     }
 
     fn temp_path(name: &str) -> PathBuf {
@@ -318,6 +341,7 @@ mod tests {
             region: Some(region),
             save_requested: false,
             pin_requested: false,
+            colour: None,
         });
         let report = perform(&backend, &Config::default(), false).unwrap();
         assert_eq!(report, CaptureReport::Copied { region });
@@ -337,6 +361,7 @@ mod tests {
             region: Some(region),
             save_requested: false,
             pin_requested: false,
+            colour: None,
         });
         perform(&backend, &Config::default(), false).unwrap();
         assert_eq!(*backend.copied.borrow(), vec![(400, 200)]);
@@ -351,6 +376,7 @@ mod tests {
             region: Some(region),
             save_requested: true,
             pin_requested: false,
+            colour: None,
         });
         backend.save_path = Some(path.clone());
 
@@ -381,11 +407,43 @@ mod tests {
             region: Some(region),
             save_requested: true,
             pin_requested: false,
+            colour: None,
         });
         // save_path stays None: the user pressed Cancel.
         let report = perform(&backend, &Config::default(), true).unwrap();
         assert_eq!(report, CaptureReport::Copied { region });
         assert_eq!(*backend.copied.borrow(), vec![(100, 100)]);
+    }
+
+    /// Taking a colour is the one ending that must leave the clipboard exactly
+    /// as the overlay left it: the colour is already there, and an image
+    /// copied on the way out would be the bug this ending exists to prevent.
+    #[test]
+    fn a_colour_ends_the_capture_without_copying_an_image() {
+        let backend = FakeBackend::new(FakeOutcome {
+            region: None,
+            save_requested: true,
+            pin_requested: false,
+            colour: Some("#3A7BD5".to_string()),
+        });
+        let report = perform(&backend, &Config::default(), true).unwrap();
+        assert_eq!(
+            report,
+            CaptureReport::ColourCopied {
+                colour: "#3A7BD5".to_string()
+            }
+        );
+        assert!(backend.copied.borrow().is_empty());
+        assert!(backend.save_prompts.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_confirmation_for_a_colour_says_which_colour() {
+        let report = CaptureReport::ColourCopied {
+            colour: "#3A7BD5".to_string(),
+        };
+        assert_eq!(report.confirmation().unwrap(), "Copied  #3A7BD5");
+        assert_eq!(report.region(), None, "a colour has no rectangle");
     }
 
     #[test]

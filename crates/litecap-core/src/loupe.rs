@@ -17,6 +17,12 @@ use crate::geom::{Point, Rect};
 pub const SIZE: i32 = 128;
 /// Height of the readout strip beneath it.
 pub const READOUT: i32 = 24;
+/// Height of the key hint under the readout.
+///
+/// The colour keys are worth nothing if nobody knows they exist: before this
+/// line the only place C and Shift+C were written down was the website, which
+/// is not where anyone is looking while a capture is on screen.
+pub const HINT: i32 = 15;
 /// How many desktop units the zoomed square shows across.
 ///
 /// 16 units at 128 points is 8x, which is enough to count individual pixels
@@ -38,7 +44,7 @@ pub fn magnification() -> f64 {
 /// sits under the pointer.
 pub fn frame(cursor: Point, desktop: Rect) -> Rect {
     let width = SIZE;
-    let height = SIZE + READOUT;
+    let height = SIZE + READOUT + HINT;
 
     let right = cursor.x + OFFSET;
     let left = cursor.x - OFFSET - width;
@@ -72,6 +78,36 @@ pub fn viewport(frame: Rect) -> Rect {
 /// The strip that carries the coordinates and colour.
 pub fn readout(frame: Rect) -> Rect {
     Rect::new(frame.x, frame.y + SIZE, SIZE, READOUT)
+}
+
+/// The line under it that names the two colour keys.
+pub fn hint(frame: Rect) -> Rect {
+    Rect::new(frame.x, frame.y + SIZE + READOUT, SIZE, HINT)
+}
+
+/// What the hint line says, spelled for this platform's Shift key.
+///
+/// `modifier` is what goes in front of the C — `⇧` on macOS, `Shift+` on
+/// Windows — so one translation serves both.
+///
+/// The second string is the same line cut back to its first clause, for the
+/// languages that cannot say both in 128 points. Which one fits is a question
+/// only a renderer that can measure a font may answer, so both are returned
+/// and neither platform has to know how the sentence is built.
+pub fn hint_labels(modifier: &str) -> (String, String) {
+    split_hint(crate::i18n::fill(
+        crate::i18n::current().loupe_hint,
+        &[modifier],
+    ))
+}
+
+/// The hint and its first clause. Split on the separator the catalogs use.
+fn split_hint(full: String) -> (String, String) {
+    let short = match full.split('\u{b7}').next() {
+        Some(clause) if clause.len() < full.len() => clause.trim().to_string(),
+        _ => full.clone(),
+    };
+    (full, short)
 }
 
 /// `1234, 567` — where the pointer is, in desktop units.
@@ -215,8 +251,14 @@ mod colour_tests {
 
     #[test]
     fn every_channel_is_two_digits() {
-        assert_eq!(colour_label_as([0, 0, 0, 255], ColourFormat::Hex), "#000000");
-        assert_eq!(colour_label_as([9, 9, 9, 255], ColourFormat::Hex), "#090909");
+        assert_eq!(
+            colour_label_as([0, 0, 0, 255], ColourFormat::Hex),
+            "#000000"
+        );
+        assert_eq!(
+            colour_label_as([9, 9, 9, 255], ColourFormat::Hex),
+            "#090909"
+        );
         assert_eq!(
             colour_label_as([255, 255, 255, 255], ColourFormat::Hex),
             "#FFFFFF"
@@ -233,7 +275,7 @@ mod tests {
     }
 
     fn height() -> i32 {
-        SIZE + READOUT
+        SIZE + READOUT + HINT
     }
 
     #[test]
@@ -286,14 +328,34 @@ mod tests {
     }
 
     #[test]
-    fn the_viewport_and_readout_tile_the_frame() {
+    fn the_viewport_readout_and_hint_tile_the_frame() {
         let at = frame(Point::new(400, 300), desktop());
         let view = viewport(at);
         let strip = readout(at);
+        let keys = hint(at);
         assert_eq!(view.y, at.y);
         assert_eq!(strip.y, view.bottom());
-        assert_eq!(strip.bottom(), at.bottom());
+        assert_eq!(keys.y, strip.bottom());
+        assert_eq!(keys.bottom(), at.bottom());
         assert_eq!(view.width, strip.width);
+        assert_eq!(view.width, keys.width);
+    }
+
+    /// The short form exists for the strip that cannot hold the long one; a
+    /// translation that lost its separator would hand the renderer the whole
+    /// sentence again and overflow the very case the short form is for.
+    #[test]
+    fn every_hint_has_a_form_short_enough_for_a_narrow_strip() {
+        for language in crate::i18n::Language::ALL {
+            let template = crate::i18n::catalog(language).loupe_hint;
+            let (full, short) = split_hint(crate::i18n::fill(template, &["\u{21e7}"]));
+            assert!(!short.is_empty(), "no short hint in {}", language.tag());
+            assert!(
+                short.chars().count() < full.chars().count(),
+                "the hint in {} has no separator to cut at: {full}",
+                language.tag()
+            );
+        }
     }
 
     #[test]

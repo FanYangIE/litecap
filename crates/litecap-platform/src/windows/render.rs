@@ -37,6 +37,30 @@ const TOOLBAR_BG: Rgba = Rgba::rgb(0x22, 0x22, 0x22);
 const TOOLBAR_FG: Rgba = Rgba::rgb(0xE8, 0xE8, 0xE8);
 const TOOLBAR_ACTIVE: Rgba = Rgba::rgb(0x1E, 0x88, 0xE5);
 const TOOLBAR_DISABLED: Rgba = Rgba::rgb(0x6A, 0x6A, 0x6A);
+/// Bright enough to read on the panel, dim enough not to compete with the
+/// colour it is explaining.
+const TOOLBAR_HINT: Rgba = Rgba::rgb(0x9A, 0x9A, 0x9A);
+/// The magnifier's key hint, a step down from the readout above it.
+const HINT_SIZE: f32 = 9.5;
+/// The readout's own size, and how far each may shrink to fit the 128-unit
+/// lens. "Shift+C" is wider than the "\u{21e7}C" macOS writes, and a four-digit
+/// coordinate with a tick and a hex value does not fit at full size either;
+/// past the floors the readout is left as it is and the hint is cut back to
+/// its first clause.
+const LABEL_SIZE: f32 = 12.0;
+const LABEL_FLOOR: f32 = 9.5;
+const HINT_FLOOR: f32 = 8.0;
+
+/// The largest size at or below `size` that fits `room`, never below `floor`.
+///
+/// Proportional rather than a fixed step down: one step is a guess that holds
+/// for one string in one language, and the strings here are translated.
+fn fitted(size: f32, floor: f32, width: f32, room: f32) -> f32 {
+    if width <= room || width <= 0.0 {
+        return size;
+    }
+    (size * room / width).max(floor).min(size)
+}
 
 /// The toolbar's own surface, and the ink on it. Light, and matching the
 /// macOS panel: the badges, the tooltip and the magnifier stay dark plates
@@ -654,9 +678,42 @@ pub(crate) fn draw_loupe(
         }
         text_x += 15.0;
     }
+    // The readout has to fit inside the lens it belongs to: a four-digit
+    // coordinate, a tick and a hex value together run past the panel at the
+    // full size, and a colour value cut off at the edge is unreadable in the
+    // one place it has to be read.
     let label = readout.label(cursor);
-    if let (Some(font), Some(brush)) = (Font::new("Segoe UI", 12.0), Brush::new(TOOLBAR_FG)) {
+    let room = origin.x(strip.right() as f64) - text_x - 6.0;
+    let size = Font::new("Segoe UI", LABEL_SIZE)
+        .map(|font| fitted(LABEL_SIZE, LABEL_FLOOR, canvas.measure(&label, &font).0, room))
+        .unwrap_or(LABEL_SIZE);
+    if let (Some(font), Some(brush)) = (Font::new("Segoe UI", size), Brush::new(TOOLBAR_FG)) {
         canvas.text(&label, &font, &brush, text_x, strip_y + 4.0);
+    }
+
+    // The two colour keys, under the readout. Dim and small: it is a label on
+    // an instrument, not something to read every time.
+    let keys = loupe::hint(frame);
+    let (full, short) = loupe::hint_labels("Shift+");
+    let room = keys.width as f32 - 12.0;
+    let size = Font::new("Segoe UI", HINT_SIZE)
+        .map(|font| fitted(HINT_SIZE, HINT_FLOOR, canvas.measure(&full, &font).0, room))
+        .unwrap_or(HINT_SIZE);
+    if let (Some(font), Some(brush)) = (Font::new("Segoe UI", size), Brush::new(TOOLBAR_HINT)) {
+        // Below the floor the sentence is dropped rather than shrunk further:
+        // a hint too small to read is worse than a shorter one that can be.
+        let text = if canvas.measure(&full, &font).0 <= room {
+            full
+        } else {
+            short
+        };
+        canvas.text(
+            &text,
+            &font,
+            &brush,
+            origin.x(keys.x as f64) + 6.0,
+            origin.y(keys.y as f64) - 1.0,
+        );
     }
 }
 

@@ -178,6 +178,12 @@ pub struct OverlayOutcome {
     pub pin_requested: bool,
     /// The finished pixels. Always present when `region` is.
     pub image: Option<Bgra8>,
+    /// A colour taken from the magnifier, already on the clipboard.
+    ///
+    /// Its own ending, and the only one with no `region`: taking a colour ends
+    /// the capture precisely so that nothing else can land on the clipboard
+    /// afterwards and take the colour away again.
+    pub colour: Option<String>,
 }
 
 impl OverlayOutcome {

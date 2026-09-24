@@ -26,13 +26,13 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowLongPtrW, IsChild, LoadCursorW, PostQuitMessage, RegisterClassExW,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, TranslateMessage, CS_DBLCLKS, CS_HREDRAW,
-    CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, IDC_CROSS, IDC_IBEAM, IDC_SIZEALL, IDC_SIZENESW,
-    IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SetCursor, MSG, SW_SHOW, WM_CTLCOLOREDIT, WM_DESTROY,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONDOWN, WM_SETCURSOR, WM_SETFOCUS, WNDCLASSEXW,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GetWindowLongPtrW, IsChild, KillTimer, LoadCursorW, PostQuitMessage, RegisterClassExW,
+    SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow, TranslateMessage,
+    CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, IDC_CROSS, IDC_IBEAM,
+    IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, MSG, SW_SHOW, WM_CTLCOLOREDIT,
+    WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONDOWN, WM_SETCURSOR, WM_SETFOCUS, WM_TIMER,
+    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use litecap_core::annotate::{Pt, Shape, ShapeHandle, Style};
@@ -145,6 +145,14 @@ struct Overlay {
     /// Whether the colour now under the crosshair has just been copied.
     /// Cleared by the next pointer move, like the macOS side.
     colour_copied: bool,
+    /// A copied colour, waiting for the tick to have been seen.
+    ///
+    /// Taking a colour ends the capture: what the user asked for is already on
+    /// the clipboard, and staying would leave it one Enter away from being
+    /// replaced by the image. The wait is only long enough for the
+    /// acknowledgement to register, and it has to happen here because once the
+    /// overlay is gone there is no readout left to put a tick in.
+    colour_ending: Option<String>,
 
     // `base` and `shade` are selected into the DCs below; they are held so
     // GDI keeps the pixels alive for as long as the DCs are used.
@@ -248,6 +256,12 @@ pub(crate) fn select_region(
 
     Ok(overlay.outcome.take().unwrap_or_default())
 }
+
+/// The timer that ends a session once a colour has been taken, and how long
+/// the tick stays up before it fires. Long enough to be seen, short enough
+/// that the overlay does not feel stuck.
+const COLOUR_TIMER: usize = 1;
+const COLOUR_LINGER_MS: u32 = 400;
 
 /// Whether Shift is down right now.
 ///
@@ -391,6 +405,7 @@ impl Overlay {
                 save_mode,
                 transfer_enabled: config.transfer_enabled,
                 outcome: None,
+                colour_ending: None,
                 had_focus: false,
                 base,
                 back,
@@ -464,7 +479,13 @@ impl Overlay {
     ///
     /// The magnifier has always shown it; until now there was no way to take
     /// it, which made the readout something to squint at and retype.
-    fn copy_sampled_colour(&mut self) {
+    fn copy_sampled_colour(&mut self, hwnd: HWND) {
+        // Only while the magnifier is up: that is the only time the user can
+        // see which pixel they are taking, and with the copy now ending the
+        // session, a key pressed blind would throw the capture away.
+        if !matches!(self.phase, Phase::Selecting(_)) {
+            return;
+        }
         let Some(bgra) = self.frame.sample(self.cursor()) else {
             return;
         };
@@ -473,7 +494,22 @@ impl Overlay {
         // when the clipboard actually took the text.
         if super::clipboard::copy_text(&text).is_ok() {
             self.colour_copied = true;
+            self.colour_ending = Some(text);
+            unsafe { SetTimer(hwnd, COLOUR_TIMER, COLOUR_LINGER_MS, None) };
         }
+    }
+
+    /// End the session with the colour, and with nothing else.
+    ///
+    /// No region and no image: the clipboard already holds the colour, and the
+    /// point of ending here is that nothing replaces it.
+    fn finish_with_colour(&mut self, hwnd: HWND) {
+        unsafe { KillTimer(hwnd, COLOUR_TIMER) };
+        let colour = self.colour_ending.take();
+        self.finish(OverlayOutcome {
+            colour,
+            ..OverlayOutcome::cancelled()
+        });
     }
 
     fn invalidate_loupe(&mut self, hwnd: HWND) {
@@ -608,6 +644,7 @@ impl Overlay {
             deliver_requested: ending == Ending::Send,
             pin_requested: ending == Ending::Pin,
             image,
+            colour: None,
         });
     }
 
@@ -1254,6 +1291,26 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     }
     let overlay = &mut *ptr;
 
+    // A colour has been taken and the overlay is on its way out. Only the
+    // timer and the repaint it asked for still matter: a pointer move would
+    // retire the tick that is the whole acknowledgement, and a key would start
+    // something there is no session left to finish.
+    if overlay.colour_ending.is_some() {
+        return match msg {
+            WM_TIMER if wparam == COLOUR_TIMER => {
+                overlay.finish_with_colour(hwnd);
+                0
+            }
+            WM_ERASEBKGND => 1,
+            WM_PAINT => {
+                overlay.paint(hwnd);
+                0
+            }
+            WM_KILLFOCUS | WM_DESTROY => DefWindowProcW(hwnd, msg, wparam, lparam),
+            _ => 0,
+        };
+    }
+
     match msg {
         WM_ERASEBKGND => 1, // every pixel is painted in WM_PAINT
         WM_PAINT => {
@@ -1392,7 +1449,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     overlay.colour_copied = false;
                     overlay.invalidate_loupe(hwnd);
                 } else {
-                    overlay.copy_sampled_colour();
+                    overlay.copy_sampled_colour(hwnd);
                     // The readout carries the acknowledgement, so it has to be
                     // repainted for the tick to appear at all.
                     overlay.invalidate_loupe(hwnd);

@@ -78,6 +78,15 @@ impl MosaicCache {
 
 /// Font size for the badges and the magnifier's readout, in desktop units.
 const LABEL_SIZE: f64 = 12.0;
+/// The magnifier's key hint, a step down from the readout above it.
+const HINT_SIZE: f64 = 9.5;
+/// How far each may shrink to fit the 128-point lens. A four-digit coordinate,
+/// a tick and a hex value together do not fit at full size, and a value cut off
+/// at the panel edge is unreadable in the one place it has to be read. The
+/// floors are where legibility ends; past them the text is left as it is (the
+/// readout) or cut back to its first clause (the hint).
+const LABEL_FLOOR: f64 = 9.5;
+const HINT_FLOOR: f64 = 8.5;
 
 /// Selection border colour, matching the tray glyph.
 const BORDER: Rgba = Rgba::rgb(0x2E, 0x9E, 0x4A);
@@ -94,6 +103,9 @@ const TOOLBAR_BG: Rgba = Rgba::rgb(0x24, 0x24, 0x26);
 const TOOLBAR_FG: Rgba = Rgba::rgb(0xE8, 0xE8, 0xEA);
 const TOOLBAR_ACTIVE: Rgba = Rgba::rgb(0x3A, 0x7A, 0xF0);
 const TOOLBAR_DIM: Rgba = Rgba::rgb(0x6E, 0x6E, 0x74);
+/// Bright enough to read on the panel, dim enough not to compete with the
+/// colour it is explaining.
+const TOOLBAR_HINT: Rgba = Rgba::rgb(0x9A, 0x9A, 0xA2);
 
 /// The toolbar's own surface, and the ink on it.
 ///
@@ -565,12 +577,43 @@ fn overlaps(screen: Rect, x: f64, y: f64, width: f64, height: f64) -> bool {
 /// Draw a string with its top-left at a desktop-space point.
 fn draw_label(ctx: &CGContext, text: &str, x: f64, y_top: f64, style: Style, colour: Rgba) {
     let _ = style;
+    draw_label_sized(ctx, text, x, y_top, LABEL_SIZE, colour);
+}
+
+/// The same, at a size the caller picks. Returns how wide the string was.
+fn draw_label_sized(
+    ctx: &CGContext,
+    text: &str,
+    x: f64,
+    y_top: f64,
+    size: f64,
+    colour: Rgba,
+) -> f64 {
     let label = NSString::from_str(text);
-    let attributes = text_attributes(LABEL_SIZE, colour);
-    let size = unsafe { label.sizeWithAttributes(Some(&attributes)) };
-    flipped(ctx, x, y_top, size.height, || unsafe {
+    let attributes = text_attributes(size, colour);
+    let measured = unsafe { label.sizeWithAttributes(Some(&attributes)) };
+    flipped(ctx, x, y_top, measured.height, || unsafe {
         label.drawAtPoint_withAttributes(CGPoint::new(0.0, 0.0), Some(&attributes));
     });
+    measured.width
+}
+
+/// The largest size at or below `size` that fits `room`, never below `floor`.
+///
+/// Proportional rather than a fixed step down: one step is a guess that holds
+/// for one string in one language, and the strings here are translated.
+fn fitted(size: f64, floor: f64, width: f64, room: f64) -> f64 {
+    if width <= room || width <= 0.0 {
+        return size;
+    }
+    (size * room / width).max(floor).min(size)
+}
+
+/// How wide a string would be at `size`.
+fn label_width(text: &str, size: f64) -> f64 {
+    let label = NSString::from_str(text);
+    let attributes = text_attributes(size, TOOLBAR_FG);
+    unsafe { label.sizeWithAttributes(Some(&attributes)) }.width
 }
 
 /// The selection border and its eight resize grips.
@@ -989,8 +1032,37 @@ pub(crate) fn draw_loupe(
         CGContext::stroke_rect(Some(ctx), rectf(swatch));
         text_x += 15.0;
     }
+    // The readout has to fit inside the lens it belongs to: a four-digit
+    // coordinate, a tick and a hex value together run past the panel at the
+    // full size, and a colour value cut off at the edge is unreadable in the
+    // one place it has to be read.
     let label = readout.label(cursor);
-    draw_label(ctx, &label, text_x, strip.y as f64 + 4.0, style, TOOLBAR_FG);
+    let _ = style;
+    let room = strip.right() as f64 - text_x - 6.0;
+    let size = fitted(LABEL_SIZE, LABEL_FLOOR, label_width(&label, LABEL_SIZE), room);
+    draw_label_sized(ctx, &label, text_x, strip.y as f64 + 4.0, size, TOOLBAR_FG);
+
+    // The two colour keys, under the readout. Dim and small: it is a label on
+    // an instrument, not something to read every time.
+    let keys = loupe::hint(frame);
+    let (full, short) = loupe::hint_labels("\u{21e7}");
+    let room = keys.width as f64 - 12.0;
+    let size = fitted(HINT_SIZE, HINT_FLOOR, label_width(&full, HINT_SIZE), room);
+    // Below the floor the sentence is dropped rather than shrunk further: a
+    // hint too small to read is worse than a shorter one that can be.
+    let text = if label_width(&full, size) <= room {
+        full
+    } else {
+        short
+    };
+    draw_label_sized(
+        ctx,
+        &text,
+        keys.x as f64 + 6.0,
+        keys.y as f64 - 1.0,
+        size,
+        TOOLBAR_HINT,
+    );
 }
 
 // --- export -----------------------------------------------------------------

@@ -327,14 +327,20 @@ answering entirely.
 
 ## The toolbar
 
-While you are dragging out a region, a **magnifier** follows the pointer: an
-8x view of the frozen frame with a crosshair on the exact pixel under the
-cursor, its coordinates, and the colour there. The pointer covers the pixel it
-is on, and an edge one point out is invisible until you paste the result — the
-magnifier is how you frame to the pixel rather than by eye. It flips to the
-other side of the pointer near a screen edge, and disappears once the region is
-framed. It stays out of the way while a whole window is highlighted: there is
-no edge to place then.
+From the moment a capture opens, a **magnifier** follows the pointer: an 8x
+view of the frozen frame with a crosshair on the exact pixel under the cursor,
+its coordinates, the colour there, and the two keys that take it. The pointer
+covers the pixel it is on, and an edge one point out is invisible until you
+paste the result — the magnifier is how you frame to the pixel rather than by
+eye. It flips to the other side of the pointer near a screen edge, and
+disappears once the region is framed.
+
+**C** puts the colour under the crosshair on the clipboard, and **Shift+C**
+switches between `#RRGGBB` and `255, 128, 0`. Taking a colour ends the capture:
+the readout shows a tick for long enough to be seen, the overlay leaves, and a
+confirmation names what was copied. It ends there on purpose — staying would
+leave the colour one Return away from being replaced by the image, and losing
+it that way is silent.
 
 Releasing the drag leaves the crop in place and opens the tool row. **Nothing
 is selected yet**, because there is no way to know what you want to do with a

@@ -16,6 +16,7 @@
 //! this module translates AppKit events and paints.
 
 use std::cell::RefCell;
+use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::{
@@ -112,7 +113,18 @@ struct OverlayState {
     /// belongs to the pixel it was taken from, and moving off that pixel is
     /// exactly when it stops being true.
     colour_copied: bool,
+    /// A copied colour, and when the overlay should leave because of it.
+    ///
+    /// Taking a colour ends the capture: what the user asked for is already on
+    /// the clipboard, and staying would leave it one Enter away from being
+    /// overwritten by the image. The wait is only long enough for the tick to
+    /// be seen — the acknowledgement has to happen while the readout is still
+    /// on screen, because afterwards there is no readout to put it in.
+    colour_ending: Option<(String, Instant)>,
 }
+
+/// How long the tick stays up before the overlay leaves.
+const COLOUR_LINGER: Duration = Duration::from_millis(400);
 
 impl OverlayState {
     fn region(&self) -> Option<Rect> {
@@ -131,17 +143,20 @@ impl OverlayState {
 
     /// Where the magnifier should sit, if it should be shown at all.
     ///
-    /// While framing a selection, and while dragging one of the crop's grips —
-    /// both are moments when the pointer is covering the very edge the user is
-    /// trying to place. Not while drawing, where it would sit on top of the
-    /// work, and not while a whole window is highlighted: there is no edge to
-    /// place then, and the magnifier would sit on top of the window it is
-    /// offering.
+    /// The whole of the framing phase, and the moments in the editor when a
+    /// crop grip is being dragged — both are when the pointer is covering the
+    /// very pixel the user is trying to place. Not while drawing, where it
+    /// would sit on top of the work.
+    ///
+    /// It used to go away whenever a window was highlighted, on the grounds
+    /// that there was no edge left to place by eye. But the pointer is over
+    /// some window almost every time a capture opens, so the magnifier — and
+    /// with it the only way to take a colour — was missing exactly when the
+    /// user had not yet done anything. Every other tool shows it from the
+    /// first frame.
     fn loupe_cursor(&self) -> Option<Point> {
         match &self.phase {
-            Phase::Selecting(selection) => {
-                selection.snapped().is_none().then(|| selection.cursor())
-            }
+            Phase::Selecting(selection) => Some(selection.cursor()),
             Phase::Editing(editor) => editor.is_resizing().then(|| editor.cursor()),
         }
     }
@@ -300,6 +315,7 @@ pub(crate) fn select_region(
             hovered: None,
             colour_format: litecap_core::loupe::ColourFormat::default(),
             colour_copied: false,
+            colour_ending: None,
             frame,
             screens,
             phase: Phase::Selecting(Selection::new(bounds).with_windows(windows)),
@@ -599,20 +615,41 @@ fn run_event_loop(app: &NSApplication, mtm: MainThreadMarker) -> Result<()> {
             return Ok(());
         }
 
+        // A colour has been taken and the tick is on screen: the session is
+        // over, and the only thing left is to let it be seen. The deadline is
+        // handed to the loop that is already waiting, as the toast does —
+        // a timer object would be one more lifetime to get wrong for a wait
+        // that never outlives this function.
+        let deadline = with_state(|s| s.colour_ending.as_ref().map(|(_, at)| *at));
+        if let Some(at) = deadline {
+            if Instant::now() >= at {
+                finish_with_colour();
+                continue;
+            }
+        }
+
         // A pool per event. Unlike the tray's loop this one may wrap its
         // handler: nothing the overlay does re-enters another event loop —
         // it queues outcomes and returns — and this is the loop that matters,
         // because it runs for every mouse move while the pointer is dragging
         // and repaints the magnifier each time.
         objc2::rc::autoreleasepool(|_| {
+            let until = match deadline {
+                Some(at) => NSDate::dateWithTimeIntervalSinceNow(
+                    at.saturating_duration_since(Instant::now()).as_secs_f64(),
+                ),
+                None => NSDate::distantFuture(),
+            };
             let event = unsafe {
                 app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
-                    Some(&NSDate::distantFuture()),
+                    Some(&until),
                     NSDefaultRunLoopMode,
                     true,
                 )
             };
+            // Nothing arrived before the deadline: the next turn of the loop
+            // sees it has passed and ends the session.
             let Some(event) = event else { return };
 
             if !handle_event(&event, mtm) {
@@ -628,6 +665,14 @@ fn run_event_loop(app: &NSApplication, mtm: MainThreadMarker) -> Result<()> {
 /// Returns true when the overlay consumed the event.
 fn handle_event(event: &NSEvent, mtm: MainThreadMarker) -> bool {
     let event_type = event.r#type();
+
+    // A colour has been taken and the overlay is on its way out. Swallow
+    // everything: a pointer move would retire the tick that is the whole
+    // acknowledgement, and a key would start something there is no session
+    // left to finish.
+    if with_state(|s| s.colour_ending.is_some()) {
+        return true;
+    }
 
     // A text field on screen owns the keyboard until it is dismissed.
     if ACTIVE.with(|a| a.borrow().as_ref().is_some_and(|s| s.text.is_some())) {
@@ -940,8 +985,10 @@ fn key_action(state: &mut OverlayState, key: u16, flags: NSEventModifierFlags) -
             let text = litecap_core::loupe::colour_label_as(bgra, state.colour_format);
             if super::clipboard::copy_text(&text).is_ok() {
                 // Acknowledged in the readout the user is already reading,
-                // and only on a copy that actually happened.
+                // and only on a copy that actually happened. The session then
+                // ends on its own; see `colour_ending`.
                 state.colour_copied = true;
+                state.colour_ending = Some((text, Instant::now() + COLOUR_LINGER));
                 return EditAction::Redraw;
             }
         }
@@ -1032,6 +1079,20 @@ fn finish_cancelled() {
     with_state(|s| s.outcome = Some(OverlayOutcome::cancelled()));
 }
 
+/// End the session with the colour that was copied, and nothing else.
+///
+/// No region and no image: the clipboard already holds the colour, and the
+/// point of ending here is that nothing replaces it.
+fn finish_with_colour() {
+    with_state(|s| {
+        let colour = s.colour_ending.take().map(|(text, _)| text);
+        s.outcome = Some(OverlayOutcome {
+            colour,
+            ..OverlayOutcome::cancelled()
+        });
+    });
+}
+
 /// Render the final image and end the session.
 fn commit(ending: Ending) {
     with_state(|state| {
@@ -1051,6 +1112,7 @@ fn commit(ending: Ending) {
             deliver_requested: ending == Ending::Send,
             pin_requested: ending == Ending::Pin,
             image,
+            colour: None,
         });
     });
 }
