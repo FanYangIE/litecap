@@ -112,162 +112,174 @@ fn stop() {
 
 /// Show the panel and stay until the user closes it.
 pub(crate) fn show(mtm: MainThreadMarker, png: &[u8], file_name: &str) -> Result<()> {
-    let strings = i18n::current();
+    // Built in a pool of its own: this runs from a handler outside the tray
+    // loop's pool (see `pump` in mod.rs), and everything AppKit autoreleases
+    // while the window is put together would otherwise live for good. The
+    // modal loop stays outside the pool -- a pool spanning a nested event
+    // loop is the nesting that segfaults. `target` comes out with the window
+    // because the window and its controls only point at it weakly: it has to
+    // outlive the modal loop, not just the build.
+    let (window, _target, app) = objc2::rc::autoreleasepool(|_| -> Result<_> {
+        let strings = i18n::current();
 
-    // Start serving before the window exists: if there is no network to serve
-    // on, the panel says so instead of showing a link to nowhere.
-    let live = LiveOffer::start(
-        Payload {
-            png: png.to_vec(),
-            file_name: file_name.to_string(),
-        },
-        random_bytes()?,
-    )
-    .ok();
+        // Start serving before the window exists: if there is no network to serve
+        // on, the panel says so instead of showing a link to nowhere.
+        let live = LiveOffer::start(
+            Payload {
+                png: png.to_vec(),
+                file_name: file_name.to_string(),
+            },
+            random_bytes()?,
+        )
+        .ok();
 
-    let width = QR_POINTS + MARGIN * 2.0;
-    let window: Retained<NSWindow> = unsafe {
-        msg_send![
-            NSWindow::alloc(mtm),
-            initWithContentRect: CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width, 460.0)),
-            styleMask: NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
-            backing: NSBackingStoreType::Buffered,
-            defer: false,
-        ]
-    };
-    window.setTitle(&NSString::from_str(strings.send_title));
-    let target: Retained<SendTarget> = unsafe { msg_send![SendTarget::alloc(mtm), init] };
-    let content = window
-        .contentView()
-        .ok_or(PlatformError::Unsupported("no window content"))?;
+        let width = QR_POINTS + MARGIN * 2.0;
+        let window: Retained<NSWindow> = unsafe {
+            msg_send![
+                NSWindow::alloc(mtm),
+                initWithContentRect: CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width, 460.0)),
+                styleMask: NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
+                backing: NSBackingStoreType::Buffered,
+                defer: false,
+            ]
+        };
+        window.setTitle(&NSString::from_str(strings.send_title));
+        let target: Retained<SendTarget> = unsafe { msg_send![SendTarget::alloc(mtm), init] };
+        let content = window
+            .contentView()
+            .ok_or(PlatformError::Unsupported("no window content"))?;
 
-    // --- the QR code, or the reason there is none.
-    let qr_view = NSImageView::new(mtm);
-    if let Some(image) = live
-        .as_ref()
-        .and_then(|live| qr::encode(&live.offer.url()))
-        .map(|grid| qr::render(&grid, QR_SCALE))
-        .and_then(|bitmap| cg::bgra_to_cgimage(&bitmap))
-        .map(|cgimage| {
-            NSImage::initWithCGImage_size(
-                NSImage::alloc(),
-                &cgimage,
-                CGSize::new(QR_POINTS, QR_POINTS),
-            )
-        })
-    {
-        qr_view.setImage(Some(&image));
-    }
-    content.addSubview(&qr_view);
+        // --- the QR code, or the reason there is none.
+        let qr_view = NSImageView::new(mtm);
+        if let Some(image) = live
+            .as_ref()
+            .and_then(|live| qr::encode(&live.offer.url()))
+            .map(|grid| qr::render(&grid, QR_SCALE))
+            .and_then(|bitmap| cg::bgra_to_cgimage(&bitmap))
+            .map(|cgimage| {
+                NSImage::initWithCGImage_size(
+                    NSImage::alloc(),
+                    &cgimage,
+                    CGSize::new(QR_POINTS, QR_POINTS),
+                )
+            })
+        {
+            qr_view.setImage(Some(&image));
+        }
+        content.addSubview(&qr_view);
 
-    let scan = label(mtm, strings.send_scan, 13.0, false);
-    let link = label(mtm, "", 12.0, true);
-    let plaintext = label(mtm, strings.send_plaintext, 11.0, false);
-    let status = label(mtm, strings.send_waiting, 13.0, false);
-    if live.is_none() {
-        scan.setStringValue(&NSString::from_str(strings.send_no_network));
-        status.setStringValue(&NSString::from_str(""));
-        plaintext.setStringValue(&NSString::from_str(""));
-    } else if let Some(live) = live.as_ref() {
-        link.setStringValue(&NSString::from_str(&live.offer.url()));
-    }
-    for view in [&scan, &link, &plaintext, &status] {
-        content.addSubview(view);
-    }
+        let scan = label(mtm, strings.send_scan, 13.0, false);
+        let link = label(mtm, "", 12.0, true);
+        let plaintext = label(mtm, strings.send_plaintext, 11.0, false);
+        let status = label(mtm, strings.send_waiting, 13.0, false);
+        if live.is_none() {
+            scan.setStringValue(&NSString::from_str(strings.send_no_network));
+            status.setStringValue(&NSString::from_str(""));
+            plaintext.setStringValue(&NSString::from_str(""));
+        } else if let Some(live) = live.as_ref() {
+            link.setStringValue(&NSString::from_str(&live.offer.url()));
+        }
+        for view in [&scan, &link, &plaintext, &status] {
+            content.addSubview(view);
+        }
 
-    let airdrop_button = button(mtm, strings.send_airdrop, sel!(snapAirDrop:), &target);
-    let copy_button = button(mtm, strings.send_copy_link, sel!(snapCopyLink:), &target);
-    let stop_button = button(mtm, strings.send_stop, sel!(snapStop:), &target);
-    copy_button.setEnabled(live.is_some());
-    for view in [&airdrop_button, &copy_button, &stop_button] {
-        content.addSubview(view);
-    }
+        let airdrop_button = button(mtm, strings.send_airdrop, sel!(snapAirDrop:), &target);
+        let copy_button = button(mtm, strings.send_copy_link, sel!(snapCopyLink:), &target);
+        let stop_button = button(mtm, strings.send_stop, sel!(snapStop:), &target);
+        copy_button.setEnabled(live.is_some());
+        for view in [&airdrop_button, &copy_button, &stop_button] {
+            content.addSubview(view);
+        }
 
-    // --- lay it out, top down, sizing the window around its text.
-    let natural = |control: &NSControl| {
-        control.sizeToFit();
-        control.frame().size
-    };
-    let button_sizes: Vec<CGSize> = [&airdrop_button, &copy_button, &stop_button]
-        .iter()
-        .map(|b| natural(b))
-        .collect();
-    let buttons_width: f64 = button_sizes.iter().map(|s| s.width).sum::<f64>() + BUTTON_GAP * 2.0;
-    // Wide enough for the QR, the buttons, and a link that wraps to two
-    // lines rather than being cut in half.
-    let width = (QR_POINTS + MARGIN * 2.0)
-        .max(buttons_width + MARGIN * 2.0)
-        .max(320.0);
-    let text_width = width - MARGIN * 2.0;
+        // --- lay it out, top down, sizing the window around its text.
+        let natural = |control: &NSControl| {
+            control.sizeToFit();
+            control.frame().size
+        };
+        let button_sizes: Vec<CGSize> = [&airdrop_button, &copy_button, &stop_button]
+            .iter()
+            .map(|b| natural(b))
+            .collect();
+        let buttons_width: f64 = button_sizes.iter().map(|s| s.width).sum::<f64>() + BUTTON_GAP * 2.0;
+        // Wide enough for the QR, the buttons, and a link that wraps to two
+        // lines rather than being cut in half.
+        let width = (QR_POINTS + MARGIN * 2.0)
+            .max(buttons_width + MARGIN * 2.0)
+            .max(320.0);
+        let text_width = width - MARGIN * 2.0;
 
-    let mut rows: Vec<(&NSTextField, f64)> = Vec::new();
-    for field in [&scan, &link, &plaintext, &status] {
-        // Two lines of this font, so nothing is clipped in any language.
-        let height = (field.font().map(|f| f.pointSize()).unwrap_or(13.0) * 1.35 * 2.0).ceil();
-        rows.push((field, height));
-    }
+        let mut rows: Vec<(&NSTextField, f64)> = Vec::new();
+        for field in [&scan, &link, &plaintext, &status] {
+            // Two lines of this font, so nothing is clipped in any language.
+            let height = (field.font().map(|f| f.pointSize()).unwrap_or(13.0) * 1.35 * 2.0).ceil();
+            rows.push((field, height));
+        }
 
-    let mut top = MARGIN;
-    let qr_top = top;
-    top += QR_POINTS + 16.0;
-    let mut text_top = top;
-    for (_, height) in &rows {
-        text_top += height + 4.0;
-    }
-    let buttons_top = text_top + 8.0;
-    let height = buttons_top + BUTTON_HEIGHT + MARGIN;
+        let mut top = MARGIN;
+        let qr_top = top;
+        top += QR_POINTS + 16.0;
+        let mut text_top = top;
+        for (_, height) in &rows {
+            text_top += height + 4.0;
+        }
+        let buttons_top = text_top + 8.0;
+        let height = buttons_top + BUTTON_HEIGHT + MARGIN;
 
-    window.setContentSize(CGSize::new(width, height));
-    place(
-        &qr_view,
-        (width - QR_POINTS) / 2.0,
-        qr_top,
-        QR_POINTS,
-        QR_POINTS,
-        height,
-    );
-    let mut y = top;
-    for (field, row_height) in rows {
-        place(field, MARGIN, y, text_width, row_height, height);
-        y += row_height + 4.0;
-    }
-    let mut x = MARGIN;
-    for (button, size) in [&airdrop_button, &copy_button, &stop_button]
-        .into_iter()
-        .zip(button_sizes)
-    {
-        place(button, x, buttons_top, size.width, BUTTON_HEIGHT, height);
-        x += size.width + BUTTON_GAP;
-    }
+        window.setContentSize(CGSize::new(width, height));
+        place(
+            &qr_view,
+            (width - QR_POINTS) / 2.0,
+            qr_top,
+            QR_POINTS,
+            QR_POINTS,
+            height,
+        );
+        let mut y = top;
+        for (field, row_height) in rows {
+            place(field, MARGIN, y, text_width, row_height, height);
+            y += row_height + 4.0;
+        }
+        let mut x = MARGIN;
+        for (button, size) in [&airdrop_button, &copy_button, &stop_button]
+            .into_iter()
+            .zip(button_sizes)
+        {
+            place(button, x, buttons_top, size.width, BUTTON_HEIGHT, height);
+            x += size.width + BUTTON_GAP;
+        }
 
-    STATE.with(|slot| {
-        *slot.borrow_mut() = Some(PanelState {
-            live,
-            png: png.to_vec(),
-            status: status.clone(),
-            link: link.clone(),
-            qr: qr_view.clone(),
-            copy: copy_button.clone(),
-            stop_pressed: false,
-        })
-    });
+        STATE.with(|slot| {
+            *slot.borrow_mut() = Some(PanelState {
+                live,
+                png: png.to_vec(),
+                status: status.clone(),
+                link: link.clone(),
+                qr: qr_view.clone(),
+                copy: copy_button.clone(),
+                stop_pressed: false,
+            })
+        });
 
-    window.setDelegate(Some(ProtocolObject::from_ref(&*target)));
-    let app = NSApplication::sharedApplication(mtm);
-    super::activate_app(&app);
-    window.center();
-    window.makeKeyAndOrderFront(None);
+        window.setDelegate(Some(ProtocolObject::from_ref(&*target)));
+        let app = NSApplication::sharedApplication(mtm);
+        super::activate_app(&app);
+        window.center();
+        window.makeKeyAndOrderFront(None);
+        Ok((window, target, app))
+    })?;
 
     // A modal *session* rather than a modal loop: the panel has a countdown
     // and a delivery count to keep up to date, so it needs to be handed the
     // thread back between events.
     let session = app.beginModalSessionForWindow(&window);
     loop {
-        let response = unsafe { app.runModalSession(session) };
-        if response != NSModalResponseContinue {
-            break;
-        }
-        if !tick() {
+        // A pool per turn, as the tray loop does it: each turn runs the
+        // session once and returns, so nothing re-enters across it.
+        let carry_on = objc2::rc::autoreleasepool(|_| {
+            let response = unsafe { app.runModalSession(session) };
+            response == NSModalResponseContinue && tick()
+        });
+        if !carry_on {
             break;
         }
         std::thread::sleep(TICK);
@@ -275,9 +287,11 @@ pub(crate) fn show(mtm: MainThreadMarker, png: &[u8], file_name: &str) -> Result
     unsafe { app.endModalSession(session) };
 
     // Taking the state closes the socket, whatever ended the loop.
-    STATE.with(|slot| slot.borrow_mut().take());
-    window.orderOut(None);
-    window.close();
+    objc2::rc::autoreleasepool(|_| {
+        STATE.with(|slot| slot.borrow_mut().take());
+        window.orderOut(None);
+        window.close();
+    });
     Ok(())
 }
 

@@ -513,226 +513,236 @@ fn relabel() {
 ///
 /// Returns the settings as the user left them, or `None` if nothing changed.
 pub(crate) fn show(mtm: MainThreadMarker, current: &Config) -> Option<Config> {
-    let strings = i18n::current();
+    // Built in a pool of its own: this runs from a handler outside the tray
+    // loop's pool (see `pump` in mod.rs), and everything AppKit autoreleases
+    // while the window is put together would otherwise live for good. The
+    // modal loop stays outside the pool -- a pool spanning a nested event
+    // loop is the nesting that segfaults. `target` comes out with the window
+    // because the window and its controls only point at it weakly: it has to
+    // outlive the modal loop, not just the build.
+    let (window, _target, app) = objc2::rc::autoreleasepool(|_| -> Option<_> {
+        let strings = i18n::current();
 
-    // Any starting size: `layout` measures the text and replaces it.
-    let window: Retained<SettingsWindow> = unsafe {
-        msg_send![
-            SettingsWindow::alloc(mtm),
-            initWithContentRect: CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(420.0, 240.0)),
-            styleMask: NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
-            backing: NSBackingStoreType::Buffered,
-            defer: false,
-        ]
-    };
-    window.setTitle(&NSString::from_str(strings.settings_title));
+        // Any starting size: `layout` measures the text and replaces it.
+        let window: Retained<SettingsWindow> = unsafe {
+            msg_send![
+                SettingsWindow::alloc(mtm),
+                initWithContentRect: CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(420.0, 240.0)),
+                styleMask: NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
+                backing: NSBackingStoreType::Buffered,
+                defer: false,
+            ]
+        };
+        window.setTitle(&NSString::from_str(strings.settings_title));
 
-    let target: Retained<SettingsTarget> = unsafe { msg_send![SettingsTarget::alloc(mtm), init] };
-    let content = window.contentView()?;
+        let target: Retained<SettingsTarget> = unsafe { msg_send![SettingsTarget::alloc(mtm), init] };
+        let content = window.contentView()?;
 
-    let mut row_labels = Vec::new();
-    let mut label = |text: &str, mtm: MainThreadMarker| {
-        let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
-        // Right-aligned against the controls, the way macOS lays out its own
-        // settings: the eye follows one edge down the column.
-        label.setAlignment(NSTextAlignment::Right);
-        content.addSubview(&label);
-        row_labels.push(label);
-    };
+        let mut row_labels = Vec::new();
+        let mut label = |text: &str, mtm: MainThreadMarker| {
+            let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
+            // Right-aligned against the controls, the way macOS lays out its own
+            // settings: the eye follows one edge down the column.
+            label.setAlignment(NSTextAlignment::Right);
+            content.addSubview(&label);
+            row_labels.push(label);
+        };
 
-    label(strings.settings_hotkey, mtm);
-    let hotkey_button = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &NSString::from_str(&current.capture_hotkey.label()),
-            Some(&target),
-            Some(sel!(snapRecord:)),
-            mtm,
-        )
-    };
-    // The button shows the shortcut, which leaves nothing on it to say what
-    // clicking does; the tooltip is where that goes.
-    hotkey_button.setToolTip(Some(&NSString::from_str(strings.settings_record)));
-    content.addSubview(&hotkey_button);
+        label(strings.settings_hotkey, mtm);
+        let hotkey_button = unsafe {
+            NSButton::buttonWithTitle_target_action(
+                &NSString::from_str(&current.capture_hotkey.label()),
+                Some(&target),
+                Some(sel!(snapRecord:)),
+                mtm,
+            )
+        };
+        // The button shows the shortcut, which leaves nothing on it to say what
+        // clicking does; the tooltip is where that goes.
+        hotkey_button.setToolTip(Some(&NSString::from_str(strings.settings_record)));
+        content.addSubview(&hotkey_button);
 
-    label(strings.settings_language, mtm);
-    let language_popup = NSPopUpButton::initWithFrame_pullsDown(
-        NSPopUpButton::alloc(mtm),
-        CGRect::new(CGPoint::ZERO, CGSize::new(MIN_FIELD_WIDTH, FIELD_HEIGHT)),
-        false,
-    );
-    // Index 0 is "follow the system"; the languages start at 1. Selecting a
-    // language used to be a one-way door -- the config accepts "auto" but
-    // nothing in the window could set it back.
-    language_popup.addItemWithTitle(&NSString::from_str(strings.settings_language_auto));
-    for language in Language::ALL {
-        language_popup.addItemWithTitle(&NSString::from_str(language.endonym()));
-    }
-    // Target/action is unsafe only because objc2 cannot prove the target
-    // outlives the control; `target` is retained by every control here.
-    unsafe {
-        language_popup.setTarget(Some(&target));
-        language_popup.setAction(Some(sel!(snapLanguage:)));
-    }
-    content.addSubview(&language_popup);
+        label(strings.settings_language, mtm);
+        let language_popup = NSPopUpButton::initWithFrame_pullsDown(
+            NSPopUpButton::alloc(mtm),
+            CGRect::new(CGPoint::ZERO, CGSize::new(MIN_FIELD_WIDTH, FIELD_HEIGHT)),
+            false,
+        );
+        // Index 0 is "follow the system"; the languages start at 1. Selecting a
+        // language used to be a one-way door -- the config accepts "auto" but
+        // nothing in the window could set it back.
+        language_popup.addItemWithTitle(&NSString::from_str(strings.settings_language_auto));
+        for language in Language::ALL {
+            language_popup.addItemWithTitle(&NSString::from_str(language.endonym()));
+        }
+        // Target/action is unsafe only because objc2 cannot prove the target
+        // outlives the control; `target` is retained by every control here.
+        unsafe {
+            language_popup.setTarget(Some(&target));
+            language_popup.setAction(Some(sel!(snapLanguage:)));
+        }
+        content.addSubview(&language_popup);
 
-    label(strings.settings_dim, mtm);
-    let dim_popup = NSPopUpButton::initWithFrame_pullsDown(
-        NSPopUpButton::alloc(mtm),
-        CGRect::new(CGPoint::ZERO, CGSize::new(MIN_FIELD_WIDTH, FIELD_HEIGHT)),
-        false,
-    );
-    for percent in DIM_CHOICES {
-        dim_popup.addItemWithTitle(&NSString::from_str(&format!("{percent}%")));
-    }
-    let language_index = match current.language {
-        None => 0,
-        Some(chosen) => Language::ALL
+        label(strings.settings_dim, mtm);
+        let dim_popup = NSPopUpButton::initWithFrame_pullsDown(
+            NSPopUpButton::alloc(mtm),
+            CGRect::new(CGPoint::ZERO, CGSize::new(MIN_FIELD_WIDTH, FIELD_HEIGHT)),
+            false,
+        );
+        for percent in DIM_CHOICES {
+            dim_popup.addItemWithTitle(&NSString::from_str(&format!("{percent}%")));
+        }
+        let language_index = match current.language {
+            None => 0,
+            Some(chosen) => Language::ALL
+                .iter()
+                .position(|l| *l == chosen)
+                .map(|i| i + 1)
+                .unwrap_or(0),
+        };
+        language_popup.selectItemAtIndex(language_index as isize);
+
+        let dim_index = DIM_CHOICES
             .iter()
-            .position(|l| *l == chosen)
-            .map(|i| i + 1)
-            .unwrap_or(0),
-    };
-    language_popup.selectItemAtIndex(language_index as isize);
+            .position(|p| *p == current.overlay_dim_percent)
+            .unwrap_or(3);
+        dim_popup.selectItemAtIndex(dim_index as isize);
+        unsafe {
+            dim_popup.setTarget(Some(&target));
+            dim_popup.setAction(Some(sel!(snapDim:)));
+        }
+        content.addSubview(&dim_popup);
 
-    let dim_index = DIM_CHOICES
-        .iter()
-        .position(|p| *p == current.overlay_dim_percent)
-        .unwrap_or(3);
-    dim_popup.selectItemAtIndex(dim_index as isize);
-    unsafe {
-        dim_popup.setTarget(Some(&target));
-        dim_popup.setAction(Some(sel!(snapDim:)));
-    }
-    content.addSubview(&dim_popup);
+        let confirmation = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &NSString::from_str(strings.settings_confirmation),
+                Some(&target),
+                Some(sel!(snapConfirmation:)),
+                mtm,
+            )
+        };
+        confirmation.setState(if current.show_confirmation {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        content.addSubview(&confirmation);
 
-    let confirmation = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &NSString::from_str(strings.settings_confirmation),
-            Some(&target),
-            Some(sel!(snapConfirmation:)),
-            mtm,
-        )
-    };
-    confirmation.setState(if current.show_confirmation {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    content.addSubview(&confirmation);
+        let transfer = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &NSString::from_str(strings.settings_transfer),
+                Some(&target),
+                Some(sel!(snapTransfer:)),
+                mtm,
+            )
+        };
+        transfer.setState(if current.transfer_enabled {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        content.addSubview(&transfer);
 
-    let transfer = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &NSString::from_str(strings.settings_transfer),
-            Some(&target),
-            Some(sel!(snapTransfer:)),
-            mtm,
-        )
-    };
-    transfer.setState(if current.transfer_enabled {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    content.addSubview(&transfer);
+        // Unlike every other control here, this one's value does not come from
+        // `current`: the system owns it, and the user can change it from System
+        // Settings while LiteCap is not running. It is read fresh, every time the
+        // window opens. See `loginitem`.
+        let launch = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &NSString::from_str(strings.settings_launch_at_login),
+                Some(&target),
+                Some(sel!(snapLaunch:)),
+                mtm,
+            )
+        };
+        content.addSubview(&launch);
 
-    // Unlike every other control here, this one's value does not come from
-    // `current`: the system owns it, and the user can change it from System
-    // Settings while LiteCap is not running. It is read fresh, every time the
-    // window opens. See `loginitem`.
-    let launch = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &NSString::from_str(strings.settings_launch_at_login),
-            Some(&target),
-            Some(sel!(snapLaunch:)),
-            mtm,
-        )
-    };
-    content.addSubview(&launch);
+        let tray = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &NSString::from_str(strings.settings_tray_icon),
+                Some(&target),
+                Some(sel!(snapTray:)),
+                mtm,
+            )
+        };
+        tray.setState(if current.show_tray_icon {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        content.addSubview(&tray);
 
-    let tray = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &NSString::from_str(strings.settings_tray_icon),
-            Some(&target),
-            Some(sel!(snapTray:)),
-            mtm,
-        )
-    };
-    tray.setState(if current.show_tray_icon {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    content.addSubview(&tray);
+        let updates = unsafe {
+            NSButton::checkboxWithTitle_target_action(
+                &NSString::from_str(strings.settings_check_updates),
+                Some(&target),
+                Some(sel!(snapUpdates:)),
+                mtm,
+            )
+        };
+        updates.setState(if current.check_for_updates {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        content.addSubview(&updates);
 
-    let updates = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &NSString::from_str(strings.settings_check_updates),
-            Some(&target),
-            Some(sel!(snapUpdates:)),
-            mtm,
-        )
-    };
-    updates.setState(if current.check_for_updates {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    content.addSubview(&updates);
+        // A line for "that one is taken" and friends, under everything.
+        let status = NSTextField::labelWithString(&NSString::from_str(""), mtm);
+        // A label is single-line by default, and the guidance lines are long
+        // sentences in some languages: let them wrap instead of running off the
+        // edge of the window.
+        status.setUsesSingleLineMode(false);
+        status.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+        status.setMaximumNumberOfLines(2);
+        let small = NSFont::systemFontOfSize(NSFont::smallSystemFontSize());
+        status.setFont(Some(&small));
+        content.addSubview(&status);
 
-    // A line for "that one is taken" and friends, under everything.
-    let status = NSTextField::labelWithString(&NSString::from_str(""), mtm);
-    // A label is single-line by default, and the guidance lines are long
-    // sentences in some languages: let them wrap instead of running off the
-    // edge of the window.
-    status.setUsesSingleLineMode(false);
-    status.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-    status.setMaximumNumberOfLines(2);
-    let small = NSFont::systemFontOfSize(NSFont::smallSystemFontSize());
-    status.setFont(Some(&small));
-    content.addSubview(&status);
+        let done = unsafe {
+            NSButton::buttonWithTitle_target_action(
+                &NSString::from_str(strings.settings_done),
+                Some(&target),
+                Some(sel!(snapDone:)),
+                mtm,
+            )
+        };
+        content.addSubview(&done);
 
-    let done = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &NSString::from_str(strings.settings_done),
-            Some(&target),
-            Some(sel!(snapDone:)),
-            mtm,
-        )
-    };
-    content.addSubview(&done);
+        STATE.with(|slot| {
+            *slot.borrow_mut() = Some(SettingsState {
+                config: current.clone(),
+                recording: false,
+                window: Retained::into_super(window.clone()),
+                row_labels,
+                hotkey_button: hotkey_button.clone(),
+                status: status.clone(),
+                language_popup: language_popup.clone(),
+                dim_popup: dim_popup.clone(),
+                confirmation: confirmation.clone(),
+                transfer: transfer.clone(),
+                launch: launch.clone(),
+                tray: tray.clone(),
+                updates: updates.clone(),
+                done: done.clone(),
+            })
+        });
 
-    STATE.with(|slot| {
-        *slot.borrow_mut() = Some(SettingsState {
-            config: current.clone(),
-            recording: false,
-            window: Retained::into_super(window.clone()),
-            row_labels,
-            hotkey_button: hotkey_button.clone(),
-            status: status.clone(),
-            language_popup: language_popup.clone(),
-            dim_popup: dim_popup.clone(),
-            confirmation: confirmation.clone(),
-            transfer: transfer.clone(),
-            launch: launch.clone(),
-            tray: tray.clone(),
-            updates: updates.clone(),
-            done: done.clone(),
-        })
-    });
+        with_state(|state| {
+            let actual = loginitem::state();
+            show_launch_state(state, actual);
+        });
+        // Sizes and places everything, in whatever language is current.
+        relabel();
+        window.setDelegate(Some(ProtocolObject::from_ref(&*target)));
+        done.setKeyEquivalent(&NSString::from_str("\r"));
 
-    with_state(|state| {
-        let actual = loginitem::state();
-        show_launch_state(state, actual);
-    });
-    // Sizes and places everything, in whatever language is current.
-    relabel();
-    window.setDelegate(Some(ProtocolObject::from_ref(&*target)));
-    done.setKeyEquivalent(&NSString::from_str("\r"));
-
-    let app = NSApplication::sharedApplication(mtm);
-    super::activate_app(&app);
-    window.center();
-    window.makeKeyAndOrderFront(None);
+        let app = NSApplication::sharedApplication(mtm);
+        super::activate_app(&app);
+        window.center();
+        window.makeKeyAndOrderFront(None);
+        Some((window, target, app))
+    })?;
     app.runModalForWindow(&window);
 
     // Cleared first: closing the window notifies the delegate, and by then
@@ -740,8 +750,10 @@ pub(crate) fn show(mtm: MainThreadMarker, current: &Config) -> Option<Config> {
     let result = STATE
         .with(|slot| slot.borrow_mut().take())
         .map(|s| s.config);
-    window.orderOut(None);
-    window.close();
+    objc2::rc::autoreleasepool(|_| {
+        window.orderOut(None);
+        window.close();
+    });
     match result {
         Some(config) if config != *current => Some(config),
         _ => None,

@@ -27,7 +27,21 @@ use crate::{PlatformError, Result};
 const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Download a URL. Blocking, but the run loop keeps turning while it waits.
+/// Runs in pools of its own: an update check is started from a handler
+/// outside the tray loop's pool (see `pump` in mod.rs), and it runs now and
+/// then for as long as LiteCap does. Without them the URL objects and the
+/// task piled up with every check.
 pub(crate) fn fetch(url: &str) -> Result<Vec<u8>> {
+    let rx = objc2::rc::autoreleasepool(|_| start(url))?;
+    match wait(&rx) {
+        Some(Ok(bytes)) => Ok(bytes),
+        Some(Err(message)) => Err(PlatformError::Network(message)),
+        None => Err(PlatformError::Network("the request timed out".to_string())),
+    }
+}
+
+/// Start the request; the receiver gets its result.
+fn start(url: &str) -> Result<Receiver<std::result::Result<Vec<u8>, String>>> {
     let Some(url_object) = NSURL::URLWithString(&NSString::from_str(url)) else {
         return Err(PlatformError::Os {
             what: "the update URL is not a URL",
@@ -52,12 +66,7 @@ pub(crate) fn fetch(url: &str) -> Result<Vec<u8>> {
     let session = NSURLSession::sharedSession();
     let task = unsafe { session.dataTaskWithURL_completionHandler(&url_object, &handler) };
     task.resume();
-
-    match wait(&rx) {
-        Some(Ok(bytes)) => Ok(bytes),
-        Some(Err(message)) => Err(PlatformError::Network(message)),
-        None => Err(PlatformError::Network("the request timed out".to_string())),
-    }
+    Ok(rx)
 }
 
 /// Wait for a completion handler without parking the main thread.
@@ -72,7 +81,10 @@ fn wait<T>(rx: &Receiver<T>) -> Option<T> {
         if Instant::now() >= deadline {
             return None;
         }
-        unsafe { CFRunLoop::run_in_mode(objc2_core_foundation::kCFRunLoopDefaultMode, 0.02, true) };
+        // A pool per turn, as the tray loop does it.
+        objc2::rc::autoreleasepool(|_| unsafe {
+            CFRunLoop::run_in_mode(objc2_core_foundation::kCFRunLoopDefaultMode, 0.02, true)
+        });
     }
 }
 

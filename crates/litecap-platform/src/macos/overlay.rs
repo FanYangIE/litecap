@@ -281,125 +281,137 @@ pub(crate) fn select_region(
     config: &Config,
     save_mode: bool,
 ) -> Result<OverlayOutcome> {
-    if frame.is_empty() {
-        return Err(PlatformError::Os {
-            what: "nothing was captured",
-            code: 0,
-        });
-    }
+    // Set up in a pool of its own, and torn down in another. This runs in
+    // the capture handler, outside the tray loop's pool (see `pump` in
+    // mod.rs), so nothing would otherwise drain what AppKit autoreleases
+    // while the overlay is put up and taken down -- the window list, the
+    // frozen frame's images, the cursor. The event loop between the two stays
+    // outside both: it pools each event itself, and a pool spanning it is the
+    // nesting that segfaults.
+    let (app, windows, crosshair) = objc2::rc::autoreleasepool(|_| -> Result<_> {
+        if frame.is_empty() {
+            return Err(PlatformError::Os {
+                what: "nothing was captured",
+                code: 0,
+            });
+        }
 
-    let primary_height = monitors::primary_height(mtm);
-    let screens: Vec<ScreenRender> = frame
-        .tiles()
-        .iter()
-        .filter_map(|tile| {
-            Some(ScreenRender {
-                bounds: tile.bounds,
-                image: cg::bgra_to_cgimage(&tile.image)?,
+        let primary_height = monitors::primary_height(mtm);
+        let screens: Vec<ScreenRender> = frame
+            .tiles()
+            .iter()
+            .filter_map(|tile| {
+                Some(ScreenRender {
+                    bounds: tile.bounds,
+                    image: cg::bgra_to_cgimage(&tile.image)?,
+                })
             })
-        })
-        .collect();
-    if screens.is_empty() {
-        return Err(PlatformError::Os {
-            what: "the captured frame could not be prepared for display",
-            code: 0,
-        });
-    }
-
-    let bounds = desktop.bounds();
-    // Asked for before the overlay's own windows exist, so the list is the
-    // one the user is looking at in the frozen frame.
-    let windows = windowlist::onscreen(std::process::id() as i64);
-    ACTIVE.with(|active| {
-        *active.borrow_mut() = Some(OverlayState {
-            hovered: None,
-            colour_format: litecap_core::loupe::ColourFormat::default(),
-            colour_copied: false,
-            colour_ending: None,
-            frame,
-            screens,
-            phase: Phase::Selecting(Selection::new(bounds).with_windows(windows)),
-            dim_alpha: config.overlay_dim_percent.min(100) as f64 / 100.0,
-            save_mode,
-            outcome: None,
-            primary_height,
-            desktop: bounds,
-            toolbar: toolbar::layout(None, config.transfer_enabled),
-            toolbar_origin: Point::new(bounds.x, bounds.y),
-            mosaic: None,
-            text: None,
-            editing_text: None,
-            transfer_enabled: config.transfer_enabled,
-        });
-    });
-
-    // The bounds are copied out first so the state is not borrowed while the
-    // windows are built — painting one calls back into `drawRect`, which
-    // borrows it again.
-    let layout: Vec<Rect> = ACTIVE.with(|active| {
-        active
-            .borrow()
-            .as_ref()
-            .map(|state| state.screens.iter().map(|s| s.bounds).collect())
-            .unwrap_or_default()
-    });
-    let mut windows = windows_for(mtm, &layout, primary_height);
-    show_windows(&windows);
-    // A cached window can lose its place on every Space. Shown once inside a
-    // full-screen app, it is moved onto an ordinary desktop when that app
-    // leaves full screen, and from then on it belongs to that one desktop
-    // only, `CanJoinAllSpaces` or not: the capture runs, the overlay is drawn
-    // on a desktop the user is not looking at, and the hotkey seems to do
-    // nothing. Setting the behaviour again in `show_windows` is the cheap
-    // repair; if the server still has it elsewhere, the set is rebuilt. That
-    // costs the closed windows -- AppKit never frees them, see `windows_for`
-    // -- but only once per stranding, not once per capture.
-    if windows.iter().any(|w| !w.isOnActiveSpace()) {
-        for window in &windows {
-            window.orderOut(None);
-            window.close();
+            .collect();
+        if screens.is_empty() {
+            return Err(PlatformError::Os {
+                what: "the captured frame could not be prepared for display",
+                code: 0,
+            });
         }
-        WINDOWS.with(|w| w.borrow_mut().clear());
-        windows = windows_for(mtm, &layout, primary_height);
-        show_windows(&windows);
-    }
 
-    // Put the magnifier under the pointer straight away, rather than in a
-    // corner until the first mouse move.
-    let pointer = NSEvent::mouseLocation();
-    with_state(|state| {
-        if let Phase::Selecting(selection) = &mut state.phase {
-            selection.on_move(coords::point_to_desktop(
-                pointer.x,
-                pointer.y,
+        let bounds = desktop.bounds();
+        // Asked for before the overlay's own windows exist, so the list is the
+        // one the user is looking at in the frozen frame.
+        let windows = windowlist::onscreen(std::process::id() as i64);
+        ACTIVE.with(|active| {
+            *active.borrow_mut() = Some(OverlayState {
+                hovered: None,
+                colour_format: litecap_core::loupe::ColourFormat::default(),
+                colour_copied: false,
+                colour_ending: None,
+                frame,
+                screens,
+                phase: Phase::Selecting(Selection::new(bounds).with_windows(windows)),
+                dim_alpha: config.overlay_dim_percent.min(100) as f64 / 100.0,
+                save_mode,
+                outcome: None,
                 primary_height,
-            ));
-        }
-    });
+                desktop: bounds,
+                toolbar: toolbar::layout(None, config.transfer_enabled),
+                toolbar_origin: Point::new(bounds.x, bounds.y),
+                mosaic: None,
+                text: None,
+                editing_text: None,
+                transfer_enabled: config.transfer_enabled,
+            });
+        });
 
-    let app = NSApplication::sharedApplication(mtm);
-    super::activate_app(&app);
-    if let Some(first) = windows.first() {
-        first.makeKeyAndOrderFront(None);
-    }
-    let crosshair = NSCursor::crosshairCursor();
-    crosshair.push();
+        // The bounds are copied out first so the state is not borrowed while the
+        // windows are built — painting one calls back into `drawRect`, which
+        // borrows it again.
+        let layout: Vec<Rect> = ACTIVE.with(|active| {
+            active
+                .borrow()
+                .as_ref()
+                .map(|state| state.screens.iter().map(|s| s.bounds).collect())
+                .unwrap_or_default()
+        });
+        let mut windows = windows_for(mtm, &layout, primary_height);
+        show_windows(&windows);
+        // A cached window can lose its place on every Space. Shown once inside a
+        // full-screen app, it is moved onto an ordinary desktop when that app
+        // leaves full screen, and from then on it belongs to that one desktop
+        // only, `CanJoinAllSpaces` or not: the capture runs, the overlay is drawn
+        // on a desktop the user is not looking at, and the hotkey seems to do
+        // nothing. Setting the behaviour again in `show_windows` is the cheap
+        // repair; if the server still has it elsewhere, the set is rebuilt. That
+        // costs the closed windows -- AppKit never frees them, see `windows_for`
+        // -- but only once per stranding, not once per capture.
+        if windows.iter().any(|w| !w.isOnActiveSpace()) {
+            for window in &windows {
+                window.orderOut(None);
+                window.close();
+            }
+            WINDOWS.with(|w| w.borrow_mut().clear());
+            windows = windows_for(mtm, &layout, primary_height);
+            show_windows(&windows);
+        }
+
+        // Put the magnifier under the pointer straight away, rather than in a
+        // corner until the first mouse move.
+        let pointer = NSEvent::mouseLocation();
+        with_state(|state| {
+            if let Phase::Selecting(selection) = &mut state.phase {
+                selection.on_move(coords::point_to_desktop(
+                    pointer.x,
+                    pointer.y,
+                    primary_height,
+                ));
+            }
+        });
+
+        let app = NSApplication::sharedApplication(mtm);
+        super::activate_app(&app);
+        if let Some(first) = windows.first() {
+            first.makeKeyAndOrderFront(None);
+        }
+        let crosshair = NSCursor::crosshairCursor();
+        crosshair.push();
+        Ok((app, windows, crosshair))
+    })?;
 
     let result = run_event_loop(&app, mtm);
 
-    crosshair.pop();
-    // Hidden, not destroyed: see `windows_for`.
-    hide_windows(&windows);
-    // Dropping the state releases the frozen screen images and wipes the
-    // captured pixels immediately, rather than at the next capture.
-    let outcome = ACTIVE.with(|active| {
-        let mut taken = active.borrow_mut().take();
-        if let Some(state) = taken.as_mut() {
-            state.frame.wipe();
-            state.outcome.take()
-        } else {
-            None
-        }
+    let outcome = objc2::rc::autoreleasepool(|_| {
+        crosshair.pop();
+        // Hidden, not destroyed: see `windows_for`.
+        hide_windows(&windows);
+        // Dropping the state releases the frozen screen images and wipes the
+        // captured pixels immediately, rather than at the next capture.
+        ACTIVE.with(|active| {
+            let mut taken = active.borrow_mut().take();
+            if let Some(state) = taken.as_mut() {
+                state.frame.wipe();
+                state.outcome.take()
+            } else {
+                None
+            }
+        })
     });
 
     result.map(|_| outcome.unwrap_or_default())

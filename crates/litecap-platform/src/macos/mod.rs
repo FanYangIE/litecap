@@ -52,7 +52,7 @@ use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication,
     NSApplicationActivationOptions, NSApplicationActivationPolicy, NSApplicationDelegate, NSEvent,
     NSEventMask,
-    NSEventModifierFlags, NSEventType, NSLinkAttributeName, NSRunningApplication, NSTextField,
+    NSEventModifierFlags, NSEventType, NSLinkAttributeName, NSModalResponse, NSRunningApplication, NSTextField,
     NSWorkspace,
 };
 use objc2_core_foundation::CGPoint;
@@ -85,6 +85,23 @@ pub(crate) fn activate_app(app: &NSApplication) {
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
     }
+}
+
+/// Show an alert and wait for the answer.
+///
+/// Built in a pool of its own, because the handlers that ask for alerts run
+/// outside the tray loop's pool (see `pump`) and everything AppKit
+/// autoreleases while the alert is put together would otherwise live
+/// forever. `runModal` itself stays outside: it is a nested event loop, and
+/// a pool spanning one is the nesting that segfaults.
+fn run_alert(mtm: MainThreadMarker, build: impl FnOnce(&NSAlert)) -> NSModalResponse {
+    let alert = objc2::rc::autoreleasepool(|_| {
+        activate_app(&NSApplication::sharedApplication(mtm));
+        let alert = NSAlert::new(mtm);
+        build(&alert);
+        alert
+    });
+    alert.runModal()
 }
 
 define_class!(
@@ -274,16 +291,19 @@ impl Backend for MacBackend {
         // No lock file and no port: ask the system whether another copy of
         // this bundle is already running. Nothing to clean up afterwards, and
         // a crash cannot leave a stale claim.
-        let Some(bundle_id) = NSBundle::mainBundle().bundleIdentifier() else {
-            // Running as a bare executable, which has no identity to compare.
-            return Ok(true);
-        };
-        let others = NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle_id);
-        Ok(others.len() <= 1)
+        objc2::rc::autoreleasepool(|_| {
+            let Some(bundle_id) = NSBundle::mainBundle().bundleIdentifier() else {
+                // Running as a bare executable, which has no identity to compare.
+                return Ok(true);
+            };
+            let others = NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle_id);
+            Ok(others.len() <= 1)
+        })
     }
 
     fn monitors(&self) -> Result<VirtualDesktop> {
-        monitors::enumerate(main_thread()?)
+        let mtm = main_thread()?;
+        objc2::rc::autoreleasepool(|_| monitors::enumerate(mtm))
     }
 
     fn capture_desktop(&self, desktop: &VirtualDesktop) -> Result<Frame> {
@@ -298,13 +318,14 @@ impl Backend for MacBackend {
         save_mode: bool,
     ) -> Result<OverlayOutcome> {
         let mtm = main_thread()?;
-        toast::dismiss();
+        objc2::rc::autoreleasepool(|_| toast::dismiss());
         // Noted before the overlay takes the front, so it can be given back.
         // A capture that ends with LiteCap still frontmost leaves an app with
         // no windows owning the keyboard: every keystroke the user types next
         // goes nowhere and AppKit beeps at them, which is how the overlay
         // failing to leave the screen turned into a machine that looked dead.
-        let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
+        let previous =
+            objc2::rc::autoreleasepool(|_| NSWorkspace::sharedWorkspace().frontmostApplication());
         OVERLAY_ACTIVE.with(|f| f.set(true));
         let result = overlay::select_region(mtm, frame, desktop, config, save_mode);
         OVERLAY_ACTIVE.with(|f| f.set(false));
@@ -315,8 +336,10 @@ impl Backend for MacBackend {
         if !keeps_front {
             if let Some(previous) = previous {
                 if previous.processIdentifier() != std::process::id() as i32 {
-                    #[allow(deprecated)]
-                    previous.activateWithOptions(NSApplicationActivationOptions::empty());
+                    objc2::rc::autoreleasepool(|_| {
+                        #[allow(deprecated)]
+                        previous.activateWithOptions(NSApplicationActivationOptions::empty());
+                    });
                 }
             }
         }
@@ -330,7 +353,7 @@ impl Backend for MacBackend {
     }
 
     fn note_update(&self, version: Option<&str>) {
-        statusitem::set_update_available(version);
+        objc2::rc::autoreleasepool(|_| statusitem::set_update_available(version));
     }
 
     fn copy_image(&self, image: &Bgra8) -> Result<()> {
@@ -338,7 +361,8 @@ impl Backend for MacBackend {
     }
 
     fn pin_image(&self, image: Bgra8, at: Rect) -> Result<()> {
-        pin::show(main_thread()?, image, at)
+        let mtm = main_thread()?;
+        objc2::rc::autoreleasepool(|_| pin::show(mtm, image, at))
     }
 
     fn ask_save_path(&self, suggested_file_name: &str) -> Result<Option<PathBuf>> {
@@ -347,51 +371,44 @@ impl Backend for MacBackend {
 
     fn confirm(&self, text: &str, near: Option<Rect>) -> Result<()> {
         let mtm = main_thread()?;
-        let desktop = monitors::enumerate(mtm)?;
-        toast::show(mtm, text, near, &desktop)
+        objc2::rc::autoreleasepool(|_| {
+            let desktop = monitors::enumerate(mtm)?;
+            toast::show(mtm, text, near, &desktop)
+        })
     }
 
     fn message_box(&self, title: &str, text: &str) -> Result<()> {
         let mtm = main_thread()?;
-        let app = NSApplication::sharedApplication(mtm);
-        activate_app(&app);
-
-        let alert = NSAlert::new(mtm);
-
-        alert.setMessageText(&NSString::from_str(title));
-        alert.setInformativeText(&NSString::from_str(text));
-        alert.runModal();
-
+        run_alert(mtm, |alert| {
+            alert.setMessageText(&NSString::from_str(title));
+            alert.setInformativeText(&NSString::from_str(text));
+        });
         Ok(())
     }
 
     fn show_about(&self, text: &str, url: &str) -> Result<()> {
         let mtm = main_thread()?;
-        let app = NSApplication::sharedApplication(mtm);
-        activate_app(&app);
+        run_alert(mtm, |alert| {
+            alert.setMessageText(&NSString::from_str(APP_NAME));
+            alert.setInformativeText(&NSString::from_str(text));
 
-        let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str(APP_NAME));
-        alert.setInformativeText(&NSString::from_str(text));
-
-        // An alert's own text is plain, so the link goes in an accessory view
-        // underneath it: a label whose whole string carries a link attribute.
-        // Selectable and allowed to keep its attributes, or AppKit renders it
-        // as ordinary text and swallows the click.
-        let attributed = NSMutableAttributedString::from_nsstring(&NSString::from_str(url));
-        let range = NSRange::new(0, attributed.length());
-        if let Some(link) = NSURL::URLWithString(&NSString::from_str(url)) {
-            unsafe {
-                attributed.addAttribute_value_range(NSLinkAttributeName, &link, range);
+            // An alert's own text is plain, so the link goes in an accessory
+            // view underneath it: a label whose whole string carries a link
+            // attribute. Selectable and allowed to keep its attributes, or
+            // AppKit renders it as ordinary text and swallows the click.
+            let attributed = NSMutableAttributedString::from_nsstring(&NSString::from_str(url));
+            let range = NSRange::new(0, attributed.length());
+            if let Some(link) = NSURL::URLWithString(&NSString::from_str(url)) {
+                unsafe {
+                    attributed.addAttribute_value_range(NSLinkAttributeName, &link, range);
+                }
             }
-        }
-        let label = NSTextField::labelWithAttributedString(&attributed, mtm);
-        label.setSelectable(true);
-        label.setAllowsEditingTextAttributes(true);
-        label.sizeToFit();
-        alert.setAccessoryView(Some(&label));
-
-        alert.runModal();
+            let label = NSTextField::labelWithAttributedString(&attributed, mtm);
+            label.setSelectable(true);
+            label.setAllowsEditingTextAttributes(true);
+            label.sizeToFit();
+            alert.setAccessoryView(Some(&label));
+        });
         Ok(())
     }
 
@@ -420,23 +437,22 @@ impl Backend for MacBackend {
         // the system prompt has been answered and the full dialog — with
         // Relaunch, which is usually the right answer — is what they need.
         if !PERMISSION_EXPLAINED.replace(true) {
-            if let Ok(desktop) = monitors::enumerate(mtm) {
-                let _ = toast::show(mtm, strings.permission_title, None, &desktop);
-            }
+            objc2::rc::autoreleasepool(|_| {
+                if let Ok(desktop) = monitors::enumerate(mtm) {
+                    let _ = toast::show(mtm, strings.permission_title, None, &desktop);
+                }
+            });
             return Ok(());
         }
 
-        let app = NSApplication::sharedApplication(mtm);
-        activate_app(&app);
-
-        let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str(strings.permission_title));
-        alert.setInformativeText(&NSString::from_str(guidance));
-        alert.addButtonWithTitle(&NSString::from_str(strings.button_relaunch));
-        alert.addButtonWithTitle(&NSString::from_str(strings.button_open_settings));
-        alert.addButtonWithTitle(&NSString::from_str(strings.button_later));
-
-        match alert.runModal() {
+        let response = run_alert(mtm, |alert| {
+            alert.setMessageText(&NSString::from_str(strings.permission_title));
+            alert.setInformativeText(&NSString::from_str(guidance));
+            alert.addButtonWithTitle(&NSString::from_str(strings.button_relaunch));
+            alert.addButtonWithTitle(&NSString::from_str(strings.button_open_settings));
+            alert.addButtonWithTitle(&NSString::from_str(strings.button_later));
+        });
+        match response {
             r if r == NSAlertFirstButtonReturn => relaunch(),
             r if r == NSAlertSecondButtonReturn => open_screen_recording_settings(),
             // Nothing for "Later": the point of the button is that LiteCap stops
@@ -447,7 +463,7 @@ impl Backend for MacBackend {
     }
 
     fn now(&self) -> WallClock {
-        wall_clock()
+        objc2::rc::autoreleasepool(|_| wall_clock())
     }
 
     fn fetch(&self, url: &str) -> Result<Vec<u8>> {
@@ -455,26 +471,24 @@ impl Backend for MacBackend {
     }
 
     fn install_update(&self, image: &[u8], _version: &str) -> Result<()> {
-        update::install(image)
+        objc2::rc::autoreleasepool(|_| update::install(image))
     }
 
     fn ask(&self, title: &str, text: &str, confirm: &str, cancel: &str) -> Result<bool> {
         let Ok(mtm) = main_thread() else {
             return Ok(false);
         };
-        let app = NSApplication::sharedApplication(mtm);
-        activate_app(&app);
-
-        let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str(title));
-        alert.setInformativeText(&NSString::from_str(text));
-        alert.addButtonWithTitle(&NSString::from_str(confirm));
-        alert.addButtonWithTitle(&NSString::from_str(cancel));
-        Ok(alert.runModal() == NSAlertFirstButtonReturn)
+        let response = run_alert(mtm, |alert| {
+            alert.setMessageText(&NSString::from_str(title));
+            alert.setInformativeText(&NSString::from_str(text));
+            alert.addButtonWithTitle(&NSString::from_str(confirm));
+            alert.addButtonWithTitle(&NSString::from_str(cancel));
+        });
+        Ok(response == NSAlertFirstButtonReturn)
     }
 
     fn preferred_languages(&self) -> Vec<String> {
-        preferred_language_tags()
+        objc2::rc::autoreleasepool(|_| preferred_language_tags())
     }
 
     fn diagnostic_caveat(&self) -> Option<&'static str> {
@@ -550,7 +564,8 @@ impl Backend for MacBackend {
         let changed = settings::show(mtm, current);
 
         let applied = changed.as_ref().unwrap_or(current);
-        if !install_hotkey(applied.capture_hotkey) {
+        // Pools around everything here but the alert, which is modal.
+        if !objc2::rc::autoreleasepool(|_| install_hotkey(applied.capture_hotkey)) {
             let text = i18n::fill(
                 i18n::current().error_hotkey_taken,
                 &[&applied.capture_hotkey.label()],
@@ -559,8 +574,10 @@ impl Backend for MacBackend {
         }
         // The menu carries the shortcut and is written in the chosen
         // language, so both changes have to reach it.
-        statusitem::relabel(mtm, applied);
-        statusitem::set_visible(applied.show_tray_icon);
+        objc2::rc::autoreleasepool(|_| {
+            statusitem::relabel(mtm, applied);
+            statusitem::set_visible(applied.show_tray_icon);
+        });
         Ok(changed)
     }
 
@@ -584,8 +601,11 @@ impl Backend for MacBackend {
         app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         DELEGATE.with(|d| *d.borrow_mut() = Some(delegate));
 
-        statusitem::install(mtm, config)?;
-        statusitem::set_visible(config.show_tray_icon);
+        objc2::rc::autoreleasepool(|_| -> Result<()> {
+            statusitem::install(mtm, config)?;
+            statusitem::set_visible(config.show_tray_icon);
+            Ok(())
+        })?;
 
         // The registration lives in a thread-local rather than a local
         // binding so settings can drop and replace it while the loop runs.
@@ -620,21 +640,23 @@ impl Backend for MacBackend {
         // It is not the system's own permission prompt -- that one appears on
         // the first *capture*, and permission.rs explains at length why
         // nothing may compete with it. This fires before any of that.
-        if permission::check() == permission::Access::Denied {
-            if let Ok(desktop) = monitors::enumerate(mtm) {
-                let text = i18n::fill(
-                    i18n::current().first_run_hint,
-                    &[&config.capture_hotkey.label()],
-                );
-                // Anchored under the right end of the menu bar, where the icon
-                // is, so the toast points at what it is talking about rather
-                // than sitting in the middle of the screen.
-                let anchor = desktop.primary().map(|m| {
-                    let bar = m.bounds;
-                    Rect::new(bar.right() - 260, bar.y, 240, 24)
-                });
-                let _ = toast::show(mtm, &text, anchor, &desktop);
-            }
+        if objc2::rc::autoreleasepool(|_| permission::check()) == permission::Access::Denied {
+            objc2::rc::autoreleasepool(|_| {
+                if let Ok(desktop) = monitors::enumerate(mtm) {
+                    let text = i18n::fill(
+                        i18n::current().first_run_hint,
+                        &[&config.capture_hotkey.label()],
+                    );
+                    // Anchored under the right end of the menu bar, where the icon
+                    // is, so the toast points at what it is talking about rather
+                    // than sitting in the middle of the screen.
+                    let anchor = desktop.primary().map(|m| {
+                        let bar = m.bounds;
+                        Rect::new(bar.right() - 260, bar.y, 240, 24)
+                    });
+                    let _ = toast::show(mtm, &text, anchor, &desktop);
+                }
+            });
         }
 
         let result = pump(&app, handler);
