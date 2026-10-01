@@ -37,7 +37,16 @@ pub(crate) fn copy_text(text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Runs inside its own autorelease pool. It is called from a capture
+/// handler, which the tray loop deliberately leaves outside its pool (see
+/// `pump`), and `TIFFRepresentation` hands back an autoreleased, uncompressed
+/// copy of the whole image -- tens of megabytes per full-screen capture that
+/// would otherwise live until the process exits.
 pub(crate) fn copy_image(image: &Bgra8) -> Result<()> {
+    objc2::rc::autoreleasepool(|_| publish_image(image))
+}
+
+fn publish_image(image: &Bgra8) -> Result<()> {
     let png = image.to_png().map_err(PlatformError::Image)?;
     let png_data = NSData::with_bytes(&png);
 

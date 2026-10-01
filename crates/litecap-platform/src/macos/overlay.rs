@@ -524,15 +524,13 @@ fn windows_for(
             })
     });
     if matches {
-        let cached = WINDOWS.with(|w| w.borrow().clone());
-        // A window AppKit has ordered out but the server is still showing is
-        // not one to reuse: see `hide_windows`.
-        if !cached.iter().any(|w| !w.isVisible()) || !still_on_screen(&cached) {
-            return cached;
-        }
-        for window in &cached {
-            window.close();
-        }
+        // Reused even when the window server still lists them after the last
+        // `orderOut:` -- which on macOS 27 is after every capture that ends
+        // in a copy. `hide_windows` has already made such a window
+        // transparent and click-through, and this capture is about to show
+        // it again anyway. Closing and rebuilding it instead leaked the whole
+        // set every time: AppKit never frees a closed overlay window.
+        return WINDOWS.with(|w| w.borrow().clone());
     }
 
     let windows: Vec<Retained<OverlayWindow>> = layout
