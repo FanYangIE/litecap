@@ -343,23 +343,25 @@ pub(crate) fn select_region(
             .map(|state| state.screens.iter().map(|s| s.bounds).collect())
             .unwrap_or_default()
     });
-    let windows = windows_for(mtm, &layout, primary_height);
-
-    // Paint before showing. An opaque window that is ordered in before its
-    // first `drawRect` composites whatever its backing store happens to hold —
-    // in practice one black frame across the whole screen, which is exactly
-    // the flash people notice just before the picture freezes.
-    for window in &windows {
-        // Undo whatever `hide_windows` did to the last capture's copy of this
-        // window; a reused window arrives transparent and click-through.
-        window.setAlphaValue(1.0);
-        window.setIgnoresMouseEvents(false);
-        if let Some(view) = window.contentView() {
-            view.display();
+    let mut windows = windows_for(mtm, &layout, primary_height);
+    show_windows(&windows);
+    // A cached window can lose its place on every Space. Shown once inside a
+    // full-screen app, it is moved onto an ordinary desktop when that app
+    // leaves full screen, and from then on it belongs to that one desktop
+    // only, `CanJoinAllSpaces` or not: the capture runs, the overlay is drawn
+    // on a desktop the user is not looking at, and the hotkey seems to do
+    // nothing. Setting the behaviour again in `show_windows` is the cheap
+    // repair; if the server still has it elsewhere, the set is rebuilt. That
+    // costs the closed windows -- AppKit never frees them, see `windows_for`
+    // -- but only once per stranding, not once per capture.
+    if windows.iter().any(|w| !w.isOnActiveSpace()) {
+        for window in &windows {
+            window.orderOut(None);
+            window.close();
         }
-    }
-    for window in &windows {
-        window.orderFrontRegardless();
+        WINDOWS.with(|w| w.borrow_mut().clear());
+        windows = windows_for(mtm, &layout, primary_height);
+        show_windows(&windows);
     }
 
     // Put the magnifier under the pointer straight away, rather than in a
@@ -401,6 +403,36 @@ pub(crate) fn select_region(
     });
 
     result.map(|_| outcome.unwrap_or_default())
+}
+
+/// Paint the overlay and put it on the screen.
+fn show_windows(windows: &[Retained<OverlayWindow>]) {
+    // Paint before showing. An opaque window that is ordered in before its
+    // first `drawRect` composites whatever its backing store happens to hold —
+    // in practice one black frame across the whole screen, which is exactly
+    // the flash people notice just before the picture freezes.
+    for window in windows {
+        // Undo whatever `hide_windows` did to the last capture's copy of this
+        // window; a reused window arrives transparent and click-through.
+        window.setAlphaValue(1.0);
+        window.setIgnoresMouseEvents(false);
+        window.setCollectionBehavior(overlay_behavior());
+        if let Some(view) = window.contentView() {
+            view.display();
+        }
+    }
+    for window in windows {
+        window.orderFrontRegardless();
+    }
+}
+
+/// Follow the user onto whatever Space or full-screen app is in front, and
+/// never show up in Mission Control as a window of its own.
+fn overlay_behavior() -> NSWindowCollectionBehavior {
+    NSWindowCollectionBehavior::CanJoinAllSpaces
+        | NSWindowCollectionBehavior::Stationary
+        | NSWindowCollectionBehavior::FullScreenAuxiliary
+        | NSWindowCollectionBehavior::IgnoresCycle
 }
 
 /// Take the overlay off the screen, and make sure it cannot hold the screen
@@ -586,14 +618,7 @@ fn make_window(
     window.setHasShadow(false);
     window.setAcceptsMouseMovedEvents(true);
     window.setIgnoresMouseEvents(false);
-    // Follow the user onto whatever Space or full-screen app is in front, and
-    // never show up in Mission Control as a window of its own.
-    window.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
+    window.setCollectionBehavior(overlay_behavior());
     window.setContentView(Some(&view));
     // Deliberately not ordered in here; see `select_region`.
     window
