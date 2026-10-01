@@ -38,7 +38,14 @@ pub struct Selection {
     /// The on-screen windows, front to back, in desktop units. Empty when the
     /// platform cannot say — snapping then simply never happens.
     windows: Vec<Rect>,
-    /// The window the pointer is over, ready to be taken with a click.
+    /// The screens, in desktop units. Where no window is under the pointer,
+    /// the screen it is on is offered instead -- the bare desktop is
+    /// something to take a picture of, not a place where a click means
+    /// nothing. Empty when the platform does not say, and then a click on
+    /// nothing cancels as it always did.
+    screens: Vec<Rect>,
+    /// The window (or screen) the pointer is over, ready to be taken with a
+    /// click.
     snapped: Option<Rect>,
 }
 
@@ -50,6 +57,7 @@ impl Selection {
             phase: Phase::Idle,
             cursor: Point::new(bounds.x, bounds.y),
             windows: Vec::new(),
+            screens: Vec::new(),
             snapped: None,
         }
     }
@@ -57,6 +65,12 @@ impl Selection {
     /// Offer the windows the pointer can snap to, front to back.
     pub fn with_windows(mut self, windows: Vec<Rect>) -> Self {
         self.windows = windows;
+        self
+    }
+
+    /// Offer the screens, so a click over no window takes the screen it is on.
+    pub fn with_screens(mut self, screens: Vec<Rect>) -> Self {
+        self.screens = screens;
         self
     }
 
@@ -108,7 +122,7 @@ impl Selection {
         self.cursor = p;
         let before = self.snapped;
         match self.phase {
-            Phase::Idle => self.snapped = window_at(&self.windows, p, self.bounds),
+            Phase::Idle => self.snapped = self.offer_at(p),
             Phase::Dragging { anchor, .. } => {
                 self.phase = Phase::Dragging { anchor, current: p };
                 // Once the press has grown into a real drag the user is
@@ -137,8 +151,12 @@ impl Selection {
         let rect = Rect::from_corners_inclusive(anchor, p);
         if !is_a_drag(rect) {
             // Not a drag: a click on a highlighted window takes the window,
-            // and a click on nothing is the stray click it always was.
-            return match self.snapped.take() {
+            // a click on the bare desktop takes that screen, and a click on
+            // nothing at all is the stray click it always was. Worked out
+            // again here if nothing was offered yet -- a click before the
+            // pointer has moved, say -- so where it lands still decides.
+            let offered = self.snapped.take().or_else(|| self.offer_at(p));
+            return match offered {
                 Some(window) => Outcome::Capture(window),
                 None => Outcome::Cancel,
             };
@@ -154,6 +172,12 @@ impl Selection {
         self.phase = Phase::Idle;
         self.snapped = None;
         Outcome::Cancel
+    }
+
+    /// What a click at `p` would take: the window in front there, or failing
+    /// that the screen.
+    fn offer_at(&self, p: Point) -> Option<Rect> {
+        window_at(&self.windows, p, self.bounds).or_else(|| screen_at(&self.screens, p, self.bounds))
     }
 
     fn clamp(&self, p: Point) -> Point {
@@ -179,6 +203,14 @@ pub fn window_at(windows: &[Rect], at: Point, bounds: Rect) -> Option<Rect> {
         .iter()
         .filter(|window| window.contains(at))
         .find_map(|window| window.intersect(&bounds).filter(|r| is_a_drag(*r)))
+}
+
+/// The screen `at` is on, clipped to the desktop.
+pub fn screen_at(screens: &[Rect], at: Point, bounds: Rect) -> Option<Rect> {
+    screens
+        .iter()
+        .filter(|screen| screen.contains(at))
+        .find_map(|screen| screen.intersect(&bounds))
 }
 
 /// The live size readout, e.g. `1920 × 1080`.
@@ -381,6 +413,67 @@ mod tests {
         let p = Point::new(300, 250);
         s.on_press(p);
         assert_eq!(s.on_release(p), Outcome::Cancel);
+    }
+
+    fn screens() -> Vec<Rect> {
+        // The two halves of `desktop()`: one left of the origin, one right.
+        vec![Rect::new(-1920, 0, 1920, 1080), Rect::new(0, 0, 1920, 1080)]
+    }
+
+    /// The bare desktop is offered as the screen it is on, and a click
+    /// takes that screen -- not the whole desktop, and not nothing.
+    #[test]
+    fn a_click_on_the_bare_desktop_takes_that_screen() {
+        let mut s = Selection::new(desktop()).with_screens(screens());
+        let p = Point::new(500, 500);
+        s.on_move(p);
+        assert_eq!(s.current_rect(), Some(Rect::new(0, 0, 1920, 1080)));
+        s.on_press(p);
+        assert_eq!(s.on_release(p), Outcome::Capture(Rect::new(0, 0, 1920, 1080)));
+
+        let mut s = Selection::new(desktop()).with_screens(screens());
+        let p = Point::new(-500, 500);
+        s.on_move(p);
+        s.on_press(p);
+        assert_eq!(
+            s.on_release(p),
+            Outcome::Capture(Rect::new(-1920, 0, 1920, 1080))
+        );
+    }
+
+    /// A window under the pointer still beats the screen behind it, and
+    /// clear of every window the screen is what is offered.
+    #[test]
+    fn a_window_beats_the_screen_it_is_on() {
+        let mut s = Selection::new(desktop())
+            .with_windows(windows())
+            .with_screens(screens());
+        s.on_move(Point::new(300, 250));
+        assert_eq!(s.snapped(), Some(Rect::new(200, 150, 400, 300)));
+        s.on_move(Point::new(1500, 900));
+        assert_eq!(s.snapped(), Some(Rect::new(0, 0, 1920, 1080)));
+    }
+
+    /// A click before the pointer has moved still lands on something.
+    #[test]
+    fn a_click_without_a_move_first_still_takes_the_screen() {
+        let mut s = Selection::new(desktop()).with_screens(screens());
+        let p = Point::new(500, 500);
+        s.on_press(p);
+        assert_eq!(s.on_release(p), Outcome::Capture(Rect::new(0, 0, 1920, 1080)));
+    }
+
+    /// Dragging is untouched by any of this.
+    #[test]
+    fn a_drag_on_the_bare_desktop_is_still_a_drag() {
+        let mut s = Selection::new(desktop()).with_screens(screens());
+        s.on_move(Point::new(100, 100));
+        s.on_press(Point::new(100, 100));
+        s.on_move(Point::new(300, 200));
+        assert_eq!(
+            s.on_release(Point::new(300, 200)),
+            Outcome::Capture(Rect::new(100, 100, 201, 101))
+        );
     }
 
     #[test]

@@ -393,7 +393,9 @@ impl Overlay {
                 // before the overlay window exists, so the list cannot contain
                 // the overlay itself.
                 phase: Phase::Selecting(
-                    Selection::new(bounds).with_windows(windowlist::onscreen()),
+                    Selection::new(bounds)
+                        .with_windows(windowlist::onscreen())
+                        .with_screens(desktop.monitors.iter().map(|m| m.bounds).collect()),
                 ),
                 toolbar: toolbar::layout(None, config.transfer_enabled),
                 toolbar_origin: Point::new(0, 0),

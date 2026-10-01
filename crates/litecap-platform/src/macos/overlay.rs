@@ -326,7 +326,11 @@ pub(crate) fn select_region(
                 colour_ending: None,
                 frame,
                 screens,
-                phase: Phase::Selecting(Selection::new(bounds).with_windows(windows)),
+                phase: Phase::Selecting(
+                Selection::new(bounds)
+                    .with_windows(windows)
+                    .with_screens(desktop.monitors.iter().map(|m| m.bounds).collect()),
+            ),
                 dim_alpha: config.overlay_dim_percent.min(100) as f64 / 100.0,
                 save_mode,
                 outcome: None,
