@@ -24,7 +24,7 @@ from langs import LANGS, MACHINE_ASSISTED, OG_LOCALE
 from strings_en import EN
 from strings_all import TRANSLATIONS
 
-VERSION = "0.9.21"
+VERSION = "0.9.22"
 MAC_FILE = f"LiteCap-{VERSION}.dmg"
 WIN_FILE = f"LiteCap-{VERSION}-x64.exe"
 # What the download button hands over. The bare executable stays published

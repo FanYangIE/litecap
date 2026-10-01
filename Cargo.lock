@@ -222,7 +222,7 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "litecap-app"
-version = "0.9.21"
+version = "0.9.22"
 dependencies = [
  "litecap-core",
  "litecap-platform",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "litecap-core"
-version = "0.9.21"
+version = "0.9.22"
 dependencies = [
  "ed25519-dalek",
  "png",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "litecap-platform"
-version = "0.9.21"
+version = "0.9.22"
 dependencies = [
  "block2",
  "dispatch2",
