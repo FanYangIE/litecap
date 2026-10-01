@@ -407,23 +407,31 @@ pub(crate) fn select_region(
 
 /// Paint the overlay and put it on the screen.
 fn show_windows(windows: &[Retained<OverlayWindow>]) {
-    // Paint before showing. An opaque window that is ordered in before its
-    // first `drawRect` composites whatever its backing store happens to hold —
-    // in practice one black frame across the whole screen, which is exactly
-    // the flash people notice just before the picture freezes.
-    for window in windows {
-        // Undo whatever `hide_windows` did to the last capture's copy of this
-        // window; a reused window arrives transparent and click-through.
-        window.setAlphaValue(1.0);
-        window.setIgnoresMouseEvents(false);
-        window.setCollectionBehavior(overlay_behavior());
-        if let Some(view) = window.contentView() {
-            view.display();
+    // In a pool of its own. This runs in the capture handler, which the
+    // tray loop leaves outside its pool (see `pump`), and the first paint
+    // hands the frozen frame to drawing machinery that autoreleases it: with
+    // nothing to drain that, every capture left one screen-sized image
+    // behind for good. Nothing in here runs an event loop, so the pool is
+    // safe -- the overlay's own loop starts after this returns.
+    objc2::rc::autoreleasepool(|_| {
+        // Paint before showing. An opaque window that is ordered in before its
+        // first `drawRect` composites whatever its backing store happens to hold —
+        // in practice one black frame across the whole screen, which is exactly
+        // the flash people notice just before the picture freezes.
+        for window in windows {
+            // Undo whatever `hide_windows` did to the last capture's copy of this
+            // window; a reused window arrives transparent and click-through.
+            window.setAlphaValue(1.0);
+            window.setIgnoresMouseEvents(false);
+            window.setCollectionBehavior(overlay_behavior());
+            if let Some(view) = window.contentView() {
+                view.display();
+            }
         }
-    }
-    for window in windows {
-        window.orderFrontRegardless();
-    }
+        for window in windows {
+            window.orderFrontRegardless();
+        }
+    });
 }
 
 /// Follow the user onto whatever Space or full-screen app is in front, and
