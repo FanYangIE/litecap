@@ -51,7 +51,7 @@ use super::windowlist;
 use crate::PlatformError;
 use crate::{OverlayOutcome, Result};
 
-const CLASS_NAME: &str = "SnapRegionOverlay";
+pub(crate) const CLASS_NAME: &str = "SnapRegionOverlay";
 
 /// Selection border, in physical pixels at 100% scale.
 const BORDER_PX: i32 = 2;

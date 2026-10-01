@@ -22,7 +22,7 @@ use windows_sys::Win32::Graphics::Dwm::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    EnumWindows, GetClassNameW, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
 };
 
@@ -58,12 +58,18 @@ unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0 {
         return TRUE;
     }
-    // LiteCap's own windows: the overlay does not exist yet when this runs, but
-    // the tray's message window does.
+    // LiteCap's own windows are offered like anyone else's -- Settings, a
+    // message box, a pin are things a user may want a picture of -- all but
+    // the overlay. It does not exist yet when this runs, and the tray's host
+    // window is invisible; the class check keeps it out regardless.
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, &mut pid);
     if pid == GetCurrentProcessId() {
-        return TRUE;
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+        if len > 0 && String::from_utf16_lossy(&class[..len as usize]) == super::overlay::CLASS_NAME {
+            return TRUE;
+        }
     }
     // "Cloaked" is how Windows hides a window that still exists and still
     // reports a position: a UWP app suspended in the background, or a window

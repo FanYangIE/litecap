@@ -558,6 +558,9 @@ fn record(vk: u32) -> bool {
 }
 
 fn start_recording() {
+    // Let go of the shortcut only while recording, so pressing the current
+    // combination records it instead of starting a capture.
+    super::release_capture_hotkey(super::host_hwnd());
     with_state(|state| unsafe {
         state.recording = true;
         SetWindowTextW(
@@ -569,13 +572,19 @@ fn start_recording() {
 }
 
 fn stop_recording() {
-    with_state(|state| unsafe {
+    let config = with_state(|state| unsafe {
         state.recording = false;
         SetWindowTextW(
             state.hotkey_button,
             wide(&state.config.capture_hotkey.label()).as_ptr(),
         );
+        Some(state.config.clone())
     });
+    // Take the shortcut back, as the window now shows it, so it captures
+    // again while the window stays open.
+    if let Some(config) = config {
+        super::register_capture_hotkey(super::host_hwnd(), &config);
+    }
 }
 
 /// The hotkey button's subclass: while recording it swallows every key, so a

@@ -61,7 +61,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon,
     DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics,
     LoadCursorW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    KillTimer, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu,
+    GetForegroundWindow, KillTimer, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu,
     TranslateMessage, HICON,
     ICONINFO, SW_SHOWNORMAL,
     IDC_ARROW, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MF_SEPARATOR, MF_STRING, MSG,
@@ -105,6 +105,14 @@ thread_local! {
     static HOST: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     /// True while the overlay owns the screen; hotkey presses are ignored then.
     static OVERLAY_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    /// True while an event handler runs. A hotkey that arrives then has been
+    /// dispatched by some nested loop inside it -- Settings, a message box,
+    /// the save dialog -- and would otherwise wait in the queue until that
+    /// window closed.
+    static IN_HANDLER: Cell<bool> = const { Cell::new(false) };
+    /// The app's capture flow, for exactly that case. Set only for as long
+    /// as `run_event_loop_with_modal_capture` runs.
+    static MODAL_CAPTURE: Cell<Option<*const (dyn Fn() + 'static)>> = const { Cell::new(None) };
     /// The version an automatic check found, if one has. Read when the tray
     /// menu is built, which on Windows happens fresh on every click.
     static UPDATE_AVAILABLE: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -187,7 +195,9 @@ impl Backend for WindowsBackend {
 
     fn show_settings(&self, current: &Config) -> Result<Option<Config>> {
         let hwnd = host_hwnd();
-        release_capture_hotkey(hwnd);
+        // The shortcut stays registered while the window is open, so the
+        // window can be captured; the recorder lets go of it only while a new
+        // one is being recorded.
         let changed = settings::show(current);
 
         let applied = changed.as_ref().unwrap_or(current);
@@ -463,6 +473,30 @@ impl Backend for WindowsBackend {
         wall_clock()
     }
 
+    fn run_event_loop_with_modal_capture(
+        &self,
+        config: &Config,
+        handler: &mut dyn FnMut(Event) -> Flow,
+        capture: &dyn Fn(),
+    ) -> Result<()> {
+        // Cleared on the way out however the loop ends, so the pointer never
+        // outlives the closure it points at.
+        struct Clear;
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                MODAL_CAPTURE.with(|c| c.set(None));
+            }
+        }
+        let _clear = Clear;
+        // SAFETY: only the lifetime is erased. The pointer is read solely by
+        // the host window procedure, on this thread, inside the loop below.
+        let erased: *const (dyn Fn() + 'static) = unsafe {
+            std::mem::transmute::<*const (dyn Fn() + '_), *const (dyn Fn() + 'static)>(capture)
+        };
+        MODAL_CAPTURE.with(|c| c.set(Some(erased)));
+        self.run_event_loop(config, handler)
+    }
+
     fn run_event_loop(
         &self,
         config: &Config,
@@ -569,12 +603,36 @@ fn pump_messages(handler: &mut dyn FnMut(Event) -> Flow) -> Result<()> {
 
         // Handlers run here, outside any window procedure.
         while let Some(event) = PENDING.with(|q| q.borrow_mut().pop_front()) {
-            if handler(event) == Flow::Quit {
+            IN_HANDLER.with(|f| f.set(true));
+            let flow = handler(event);
+            IN_HANDLER.with(|f| f.set(false));
+            if flow == Flow::Quit {
                 unsafe { PostQuitMessage(0) };
                 break;
             }
         }
     }
+}
+
+/// Run a capture in place if the hotkey arrived from inside a nested loop --
+/// one of LiteCap's own modal windows. Returns whether it did.
+///
+/// The window stays where it is, because it is often the thing being
+/// captured, and gets the foreground back afterwards.
+fn capture_in_modal() -> bool {
+    if !IN_HANDLER.with(|f| f.get()) {
+        return false;
+    }
+    let Some(capture) = MODAL_CAPTURE.with(|c| c.get()) else {
+        return false;
+    };
+    let modal = unsafe { GetForegroundWindow() };
+    // SAFETY: see `run_event_loop_with_modal_capture`.
+    unsafe { (*capture)() };
+    if !modal.is_null() {
+        unsafe { SetForegroundWindow(modal) };
+    }
+    true
 }
 
 fn push(event: Event) {
@@ -634,16 +692,22 @@ fn create_host_window() -> Result<HWND> {
     Ok(hwnd)
 }
 
-/// Give the shortcut back to the system while the settings window is open.
+/// Give the shortcut back to the system while a new one is being recorded.
 ///
-/// Otherwise pressing the current combination to re-record it fires a capture,
-/// and testing whether a new combination is free collides with our own claim
-/// on the old one.
+/// Otherwise pressing the current combination to re-record it fires a capture.
 fn release_capture_hotkey(hwnd: HWND) {
     unsafe { UnregisterHotKey(hwnd, HOTKEY_ID) };
 }
 
+/// Claim the shortcut, replacing whatever this window held before.
+///
+/// Released first, because `RegisterHotKey` refuses an id that is already
+/// taken -- by us as much as by anyone -- and that refusal is reported to
+/// the user as the shortcut belonging to another application. Settings no
+/// longer lets go of it while open, so this is routinely called with it
+/// still held.
 fn register_capture_hotkey(hwnd: HWND, config: &Config) -> bool {
+    release_capture_hotkey(hwnd);
     let hotkey = config.capture_hotkey;
     // MOD_NOREPEAT: holding the keys down must not queue a burst of captures.
     let modifiers = hotkey.modifiers | MOD_NOREPEAT;
@@ -904,7 +968,7 @@ unsafe extern "system" fn host_wndproc(
 
     match msg {
         WM_HOTKEY => {
-            if !OVERLAY_ACTIVE.with(|f| f.get()) {
+            if !OVERLAY_ACTIVE.with(|f| f.get()) && !capture_in_modal() {
                 push(Event::Capture);
             }
             0
