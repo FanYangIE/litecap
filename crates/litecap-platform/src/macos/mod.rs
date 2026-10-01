@@ -40,7 +40,7 @@ mod toast;
 mod update;
 mod windowlist;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -129,6 +129,10 @@ define_class!(
 );
 
 thread_local! {
+    /// The app's capture flow, for the shortcut pressed while a modal window
+    /// is up. Set only for as long as `run_event_loop_with_modal_capture`
+    /// runs, which is the only time the hotkey handler can fire.
+    static MODAL_CAPTURE: Cell<Option<*const (dyn Fn() + 'static)>> = const { Cell::new(None) };
     /// Held for the life of the process: AppKit keeps only a weak reference
     /// to the delegate, and a dropped one is a silent no-op later.
     static DELEGATE: RefCell<Option<Retained<AppDelegate>>> = const { RefCell::new(None) };
@@ -168,6 +172,9 @@ fn install_hotkey(combination: Hotkey) -> bool {
             overlay::force_dismiss();
             return;
         }
+        if capture_in_modal() {
+            return;
+        }
         push_event(Event::Capture);
     });
     let held = registration.is_some();
@@ -177,6 +184,33 @@ fn install_hotkey(combination: Hotkey) -> bool {
 }
 
 /// Give the combination back to the system.
+/// Run a capture in place if one of LiteCap's modal windows is up. Returns
+/// whether it did.
+///
+/// The modal loop would otherwise hold the queued capture until the window
+/// closed. Run from inside it instead, the overlay comes up over the window
+/// -- which `worksWhenModal` lets it take keys and clicks through -- and
+/// afterwards the window gets the keyboard back and its loop carries on.
+fn capture_in_modal() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(modal) = objc2::rc::autoreleasepool(|_| app.modalWindow()) else {
+        return false;
+    };
+    let Some(capture) = MODAL_CAPTURE.with(|c| c.get()) else {
+        return false;
+    };
+    // SAFETY: see `run_event_loop_with_modal_capture`.
+    unsafe { (*capture)() };
+    objc2::rc::autoreleasepool(|_| {
+        activate_app(&app);
+        modal.makeKeyAndOrderFront(None);
+    });
+    true
+}
+
 fn release_hotkey() {
     HOTKEY.with(|h| h.borrow_mut().take());
     HOTKEY_HELD.with(|h| h.set(false));
@@ -523,7 +557,7 @@ impl Backend for MacBackend {
             {
                 // Worth reporting because it is the one thing that silently
                 // does nothing when the window server declines to answer.
-                let count = windowlist::onscreen(std::process::id() as i64).len();
+                let count = windowlist::onscreen(&overlay::overlay_window_numbers()).len();
                 format!("Windows offered for snapping: {count}")
             },
             match loginitem::state() {
@@ -557,10 +591,9 @@ impl Backend for MacBackend {
 
     fn show_settings(&self, current: &Config) -> Result<Option<Config>> {
         let mtm = main_thread()?;
-        // Hand the shortcut back while the window is open: otherwise pressing
-        // the current combination to re-record it would fire a capture, and
-        // testing whether a new one is free would collide with our own claim.
-        release_hotkey();
+        // The shortcut stays live while the window is open, so the window can
+        // be captured; it is let go only while a new one is being recorded
+        // (see `settings`).
         let changed = settings::show(mtm, current);
 
         let applied = changed.as_ref().unwrap_or(current);
@@ -579,6 +612,31 @@ impl Backend for MacBackend {
             statusitem::set_visible(applied.show_tray_icon);
         });
         Ok(changed)
+    }
+
+    fn run_event_loop_with_modal_capture(
+        &self,
+        config: &Config,
+        handler: &mut dyn FnMut(Event) -> Flow,
+        capture: &dyn Fn(),
+    ) -> Result<()> {
+        // Cleared on the way out however the loop ends, panics included, so
+        // the pointer never outlives the closure it points at.
+        struct Clear;
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                MODAL_CAPTURE.with(|c| c.set(None));
+            }
+        }
+        let _clear = Clear;
+        // SAFETY: only the lifetime is erased. The pointer is read solely by
+        // the hotkey handler, which runs on this thread inside the loop
+        // below, and `Clear` removes it before `capture` can go away.
+        let erased: *const (dyn Fn() + 'static) = unsafe {
+            std::mem::transmute::<*const (dyn Fn() + '_), *const (dyn Fn() + 'static)>(capture)
+        };
+        MODAL_CAPTURE.with(|c| c.set(Some(erased)));
+        self.run_event_loop(config, handler)
     }
 
     fn run_event_loop(

@@ -73,6 +73,13 @@ define_class!(
         fn can_become_key_window(&self) -> bool {
             true
         }
+
+        /// A pin made while a modal window is up can still be moved and
+        /// closed.
+        #[unsafe(method(worksWhenModal))]
+        fn works_when_modal(&self) -> bool {
+            true
+        }
     }
 );
 

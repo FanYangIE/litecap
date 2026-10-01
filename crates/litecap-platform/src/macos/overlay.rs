@@ -240,6 +240,14 @@ define_class!(
         fn can_become_key_window(&self) -> bool {
             true
         }
+
+        /// A capture can start while one of LiteCap's modal windows is up
+        /// (see `capture_in_modal`); without this the overlay could not
+        /// become key or take a click until that window closed.
+        #[unsafe(method(worksWhenModal))]
+        fn works_when_modal(&self) -> bool {
+            true
+        }
     }
 );
 
@@ -317,7 +325,7 @@ pub(crate) fn select_region(
         let bounds = desktop.bounds();
         // Asked for before the overlay's own windows exist, so the list is the
         // one the user is looking at in the frozen frame.
-        let windows = windowlist::onscreen(std::process::id() as i64);
+        let windows = windowlist::onscreen(&overlay_window_numbers());
         ACTIVE.with(|active| {
             *active.borrow_mut() = Some(OverlayState {
                 hovered: None,
@@ -419,6 +427,11 @@ pub(crate) fn select_region(
     });
 
     result.map(|_| outcome.unwrap_or_default())
+}
+
+/// The window numbers of the cached overlay, which snapping must never offer.
+pub(crate) fn overlay_window_numbers() -> Vec<i64> {
+    WINDOWS.with(|w| w.borrow().iter().map(|w| w.windowNumber() as i64).collect())
 }
 
 /// Paint the overlay and put it on the screen.

@@ -19,9 +19,9 @@ use objc2_core_graphics::{
 
 use litecap_core::geom::Rect;
 
-/// Only ordinary application windows are offered: layer 0 is a normal window
-/// and 3 is a floating panel or palette, which is still a window the user can
-/// point at and recognise.
+/// Only ordinary application windows are offered: layer 0 is a normal window,
+/// 3 is a floating panel or palette, and 8 is a modal panel -- an alert, an
+/// About box -- all of them windows the user can point at and recognise.
 ///
 /// Everything above is system furniture, and the Dock is the reason this
 /// ceiling exists: its window (layer 20) covers the *entire screen* even
@@ -29,7 +29,7 @@ use litecap_core::geom::Rect;
 /// snap every hover to the whole display. The menu bar (24) and the status
 /// items (25) are left out with it, for one rule instead of a list of
 /// exceptions.
-const MAX_LAYER: i64 = 3;
+const MAX_LAYER: i64 = 8;
 
 /// The smallest window worth offering, in points. Below this it is a helper
 /// window nobody wants a picture of.
@@ -39,7 +39,13 @@ const MIN_SIDE: i32 = 40;
 ///
 /// Empty when the window server will not say, which leaves snapping switched
 /// off rather than the capture broken.
-pub(crate) fn onscreen(exclude_pid: i64) -> Vec<Rect> {
+///
+/// LiteCap's own windows are offered like anyone else's -- Settings, About,
+/// an alert are things a user may well want a picture of -- except the
+/// windows in `exclude`, which are the overlay's. Those would be left out
+/// anyway, by their level and, once hidden, their transparency; naming them
+/// keeps that from resting on either.
+pub(crate) fn onscreen(exclude: &[i64]) -> Vec<Rect> {
     let Some(list) = CGWindowListCopyWindowInfo(
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
         0,
@@ -57,9 +63,9 @@ pub(crate) fn onscreen(exclude_pid: i64) -> Vec<Rect> {
         let entry: &CFDictionary =
             unsafe { std::mem::transmute::<&CFType, &CFDictionary>(entry.as_ref()) };
 
-        if number(entry, unsafe { kCGWindowOwnerPID }) == Some(exclude_pid) {
-            // LiteCap's own overlay covers every screen and sits on top of
-            // everything; snapping to it would capture the dimming.
+        if number(entry, unsafe { kCGWindowNumber }).is_some_and(|n| exclude.contains(&n)) {
+            // The overlay covers every screen and sits on top of everything;
+            // snapping to it would capture the dimming.
             continue;
         }
         match number(entry, unsafe { kCGWindowLayer }) {

@@ -18,7 +18,10 @@ use objc2_app_kit::{
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::NSString;
+use std::ptr::NonNull;
+
+use block2::RcBlock;
+use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
 
 use litecap_core::geom::{Rect, VirtualDesktop};
 
@@ -107,6 +110,23 @@ pub(crate) fn show(
 
     PANEL.with(|p| *p.borrow_mut() = Some(panel));
     DEADLINE.with(|d| d.set(Some(Instant::now() + VISIBLE)));
+    // The tray loop retires the panel on its own schedule, but a capture
+    // taken while a modal window is up ends inside that window's loop, and
+    // the tray loop does not run until it closes. A timer in the common
+    // modes fires in either. A little late on purpose, so it finds the
+    // deadline passed; a stale one from an earlier toast finds it in the
+    // future, or gone, and does nothing.
+    //
+    // SAFETY: the timer goes on the main run loop, so the block -- which
+    // touches main-thread-only state -- only ever runs on this thread.
+    unsafe {
+        let timer = NSTimer::timerWithTimeInterval_repeats_block(
+            VISIBLE.as_secs_f64() + 0.05,
+            false,
+            &RcBlock::new(|_: NonNull<NSTimer>| tick()),
+        );
+        NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+    }
     Ok(())
 }
 

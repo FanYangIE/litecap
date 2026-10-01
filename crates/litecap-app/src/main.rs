@@ -275,7 +275,17 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
     // to gain: the new version is already on disk and already spawned.
     let handing_over = std::cell::Cell::new(false);
 
-    let result = backend.run_event_loop(&initial, &mut |event| match event {
+    // The capture shortcut pressed while a modal window of ours is open. The
+    // settings are cloned out rather than borrowed across the capture, and a
+    // capture is skipped rather than panicking if they are being written.
+    let capture_in_modal = || {
+        let Ok(current) = settings.try_borrow().map(|s| s.clone()) else {
+            return;
+        };
+        handle_capture(backend, &current, false);
+    };
+
+    let result = backend.run_event_loop_with_modal_capture(&initial, &mut |event| match event {
         Event::Capture => {
             handle_capture(backend, &settings.borrow(), false);
             Flow::Continue
@@ -338,7 +348,7 @@ fn run(backend: &dyn Backend, after_update: bool) -> std::process::ExitCode {
             }
         }
         Event::Quit => Flow::Quit,
-    });
+    }, &capture_in_modal);
 
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,

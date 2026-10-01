@@ -117,6 +117,11 @@ define_class!(
     impl SettingsTarget {
         #[unsafe(method(snapRecord:))]
         fn start_recording(&self, _sender: Option<&AnyObject>) {
+            // Let go of the shortcut only while recording: otherwise pressing
+            // the current combination to record it again would start a
+            // capture, and the availability check would find it taken -- by
+            // LiteCap.
+            super::release_hotkey();
             with_state(|state| {
                 state.recording = true;
                 let strings = i18n::current();
@@ -252,6 +257,7 @@ fn record(event: &NSEvent) -> bool {
     if code == KEY_ESCAPE && !flags.contains(NSEventModifierFlags::Command) {
         with_state(|state| state.recording = false);
         relabel();
+        reclaim_hotkey();
         return true;
     }
 
@@ -293,7 +299,17 @@ fn record(event: &NSEvent) -> bool {
         state.status.setStringValue(&NSString::from_str(""));
     });
     relabel();
+    reclaim_hotkey();
     true
+}
+
+/// Take the shortcut back once recording is over, as the window now shows
+/// it, so it captures again while the window stays open.
+fn reclaim_hotkey() {
+    let hotkey = STATE.with(|slot| slot.borrow().as_ref().map(|s| s.config.capture_hotkey));
+    if let Some(hotkey) = hotkey {
+        super::install_hotkey(hotkey);
+    }
 }
 
 /// Margins, in points. The window is sized around its text rather than the

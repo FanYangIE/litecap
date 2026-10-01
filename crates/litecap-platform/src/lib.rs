@@ -368,6 +368,26 @@ pub trait Backend {
     /// a window procedure, so it is free to open its own nested loops.
     fn run_event_loop(&self, config: &Config, handler: &mut dyn FnMut(Event) -> Flow)
         -> Result<()>;
+
+    /// `run_event_loop`, plus a way to capture while one of LiteCap's own
+    /// modal windows is up.
+    ///
+    /// A modal window -- Settings, About, an alert, the save panel -- runs a
+    /// loop of its own, and `handler` is not called until it closes, so the
+    /// capture shortcut would do nothing for as long as one is open. Where
+    /// the backend supports it, `capture` is run in place instead, inside the
+    /// modal loop, and the window stays where it is: often it is the very
+    /// thing being captured. It runs the whole capture flow and is never
+    /// called re-entrantly. The default ignores it.
+    fn run_event_loop_with_modal_capture(
+        &self,
+        config: &Config,
+        handler: &mut dyn FnMut(Event) -> Flow,
+        capture: &dyn Fn(),
+    ) -> Result<()> {
+        let _ = capture;
+        self.run_event_loop(config, handler)
+    }
 }
 
 /// The backend for the platform this binary was built for.
