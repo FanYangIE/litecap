@@ -121,6 +121,12 @@ def to_json(day, bucket):
     }
 
 
+def volume(summary):
+    """How many requests a summary was built from, to tell a stub from a full day."""
+    return (summary["downloads_total"] + sum(summary["feed_checks"].values())
+            + sum(summary["pages"].values()) + summary["bot_requests"])
+
+
 def report(out_dir):
     files = sorted(glob.glob(os.path.join(out_dir, "summary-*.json")))
     if not files:
@@ -179,9 +185,15 @@ def main():
     for day, bucket in sorted(days.items()):
         payload = to_json(day, bucket)
         path = os.path.join(args.out, f"summary-{day}.json")
-        # Today's file is rewritten as the day fills in; past days are settled.
+        # Today's file is rewritten as the day fills in. A past day is settled,
+        # except that log rotation leaks a few minutes past midnight into the
+        # previous day's file: that writes a stub for the new day, and the real
+        # log for it must still win the next night. So a past day is only kept
+        # when what is on disk saw at least as many requests as this log does.
         if day != today and os.path.exists(path):
-            continue
+            with open(path) as handle:
+                if volume(json.load(handle)) >= volume(payload):
+                    continue
         with open(path, "w") as handle:
             json.dump(payload, handle, indent=2, sort_keys=True)
         print(f'{path}: {payload["downloads_total"]} downloads, '
