@@ -102,6 +102,7 @@ EN = {
     "pv_site": "All of the above is the program. The site itself counts visits with Cloudflare Web Analytics — no cookie, no browser fingerprint, no tracking across sites; what it leaves behind is an aggregate count of page views, referrers and countries. Which is why this page has no cookie banner to dismiss.",
 
     "foot_licence": "MIT or Apache-2.0",
+    "foot_made_by": "Made by {author}",
     "foot_feedback": "Feedback:",
     "foot_mac_manifest": "macOS manifest",
     "foot_win_manifest": "Windows manifest",

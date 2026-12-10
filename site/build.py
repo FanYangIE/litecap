@@ -36,6 +36,9 @@ MAC_URL = f"/updates/macos/{MAC_FILE}"
 WIN_URL = f"/updates/windows/{WIN_SETUP_FILE}"
 WIN_UPDATE_URL = f"/updates/windows/{WIN_FILE}"
 SITE = "https://litecap.app"
+# Credited in the footer of every page.
+AUTHOR_NAME = "Fan Yang"
+AUTHOR_URL = "https://fanyang.me"
 # Where user feedback goes. One place, so it cannot end up spelled two ways.
 FEEDBACK_EMAIL = "imfan.yang@gmail.com"
 
@@ -290,6 +293,10 @@ def build(outdir="dist"):
                    .replace("{grow}", "<kbd>⌘</kbd>&nbsp;/&nbsp;<kbd>Ctrl</kbd>")
                    .replace("{shrink}", "<kbd>Shift</kbd>"))
         s["k8"] = s["k8"].replace("{shift}", "<kbd>Shift</kbd>")
+        # The name is isolated like the address: Latin text inside an Arabic
+        # sentence would otherwise be reordered around it.
+        s["foot_made_by"] = s["foot_made_by"].replace(
+            "{author}", f'<a href="{AUTHOR_URL}"><bdi dir="ltr">{AUTHOR_NAME}</bdi></a>')
         s["warn_sums"] = (
             s["warn_sums"]
             .replace("{mac_manifest}", f'<a href="/updates/macos/release.txt">{s["warn_mac_manifest"]}</a>')
