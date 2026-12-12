@@ -39,6 +39,8 @@ SITE = "https://litecap.app"
 # Credited in the footer of every page.
 AUTHOR_NAME = "Fan Yang"
 AUTHOR_URL = "https://fanyang.me"
+# The source code, linked from the footer of every page.
+REPO_URL = "https://github.com/FanYangIE/litecap"
 # Where user feedback goes. One place, so it cannot end up spelled two ways.
 FEEDBACK_EMAIL = "imfan.yang@gmail.com"
 
@@ -312,6 +314,7 @@ def build(outdir="dist"):
             lang=code,
             dir=direction,
             version=VERSION,
+            repo=REPO_URL,
             email=FEEDBACK_EMAIL,
             mac_url=MAC_URL,
             win_url=WIN_URL,
